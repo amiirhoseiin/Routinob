@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
-import { Noto_Sans_Arabic } from "next/font/google";
+import { SiteFooter, SiteHeader } from "@/components/store-shell";
+import "@fontsource-variable/vazirmatn/wght.css";
+import "@fontsource-variable/cormorant/wght.css";
 import "./globals.css";
 
-const notoSansArabic = Noto_Sans_Arabic({
-  variable: "--font-noto-sans-arabic",
-  subsets: ["arabic"],
-  weight: ["400", "500", "600", "700"],
-});
-
 export const metadata: Metadata = {
-  title: "رُوتینوب",
-  description: "پلتفرم پیشنهاد روتین و محصولات مراقبت از مو برای کاربران فارسی‌زبان",
+  title: {
+    default: "روتینوب | انتخاب هوشمند محصولات زیبایی",
+    template: "%s | روتینوب",
+  },
+  description:
+    "فروشگاه و راهنمای هوشمند انتخاب محصولات زیبایی و مراقبت شخصی، متناسب با نیاز و بودجه شما",
 };
 
 export default function RootLayout({
@@ -19,13 +19,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="fa"
-      dir="rtl"
-      className={`${notoSansArabic.variable} h-full antialiased`}
-    >
+    <html lang="fa" dir="rtl" className="h-full antialiased">
       <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)]">
+        <a href="#main-content" className="skip-link">
+          رفتن به محتوای اصلی
+        </a>
+        <SiteHeader />
         {children}
+        <SiteFooter />
       </body>
     </html>
   );

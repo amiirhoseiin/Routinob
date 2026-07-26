@@ -14,6 +14,66 @@ model User {
   updatedAt DateTime @updatedAt
 }
 
+enum HairType {
+  STRAIGHT
+  WAVY
+  CURLY
+}
+
+enum ScalpType {
+  DRY
+  NORMAL
+  OILY
+}
+
+enum PrimaryConcern {
+  FRIZZ
+  DRYNESS
+  DANDRUFF
+  HAIR_LOSS
+  DAMAGE
+}
+
+enum FragrancePreference {
+  NO_PREFERENCE
+  AVOID_STRONG_FRAGRANCE
+}
+
+enum HairCareNeed {
+  ANTI_FRIZZ
+  MOISTURIZING
+  ANTI_DANDRUFF
+  HAIR_LOSS_SUPPORT
+  REPAIR
+  OIL_CONTROL
+  SCALP_HYDRATION
+}
+
+enum ProductRequirement {
+  COLOR_SAFE
+}
+
+enum ProductRestriction {
+  STRONG_FRAGRANCE
+}
+
+model HairAssessment {
+  id                  String               @id @default(cuid())
+  hairType            HairType
+  scalpType           ScalpType
+  primaryConcern      PrimaryConcern
+  isColorTreated      Boolean
+  fragrancePreference FragrancePreference
+  budgetMaximum       Decimal              @db.Decimal(12, 0)
+  derivedNeeds        HairCareNeed[]
+  derivedRequirements ProductRequirement[]
+  derivedRestrictions ProductRestriction[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  @@index([createdAt])
+}
+
 model Brand {
   id          String  @id @default(cuid())
   name        String
@@ -50,14 +110,20 @@ model ProductCategory {
 }
 
 model Product {
-  id                String  @id @default(cuid())
-  name              String
-  slug              String  @unique
-  shortDescription  String?
-  description       String?
-  usageInstructions String?
-  warnings          String?
-  isActive          Boolean @default(true)
+  id                 String           @id @default(cuid())
+  name               String
+  slug               String           @unique
+  shortDescription   String?
+  description        String?
+  usageInstructions  String?
+  warnings           String?
+  isActive           Boolean          @default(true)
+  price              Decimal          @db.Decimal(12, 0)
+  suitableHairTypes  HairType[]
+  suitableScalpTypes ScalpType[]
+  supportedConcerns  PrimaryConcern[]
+  isColorSafe        Boolean?
+  hasStrongFragrance Boolean          @default(false)
 
   brandId    String
   categoryId String
