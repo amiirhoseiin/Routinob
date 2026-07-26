@@ -6,6 +6,8 @@ import {
   ShieldCheckIcon,
   SparklesIcon,
 } from "@/components/icons";
+import { getCurrentUser } from "@/features/auth/session";
+import { getCareProfilesForUser } from "@/features/care-profiles/repository";
 import { AssessmentForm } from "./assessment-form";
 
 export const metadata: Metadata = {
@@ -13,7 +15,22 @@ export const metadata: Metadata = {
   description: "شش سؤال کوتاه برای دریافت پیشنهاد شخصی محصولات مراقبت از مو",
 };
 
-export default function HairAssessmentPage() {
+export default async function HairAssessmentPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ profile?: string }>;
+}) {
+  const [user, params] = await Promise.all([
+    getCurrentUser(),
+    searchParams,
+  ]);
+  const profiles = user ? await getCareProfilesForUser(user.id) : [];
+  const requestedProfileId = profiles.some(
+    (profile) => profile.id === params.profile,
+  )
+    ? params.profile
+    : undefined;
+
   return (
     <main
       id="main-content"
@@ -67,13 +84,32 @@ export default function HairAssessmentPage() {
               </ul>
             </div>
 
-            <div className="mt-4 flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-white p-4">
-              <ShieldCheckIcon className="mt-0.5 size-5 shrink-0 text-[var(--sage-700)]" />
-              <p className="text-[0.68rem] leading-6 text-[var(--muted)]">
-                برای دریافت نتیجه نیازی به ساخت حساب کاربری یا وارد کردن اطلاعات
-                تماس نیست.
-              </p>
-            </div>
+            {user ? (
+              <div className="mt-4 flex items-start gap-3 rounded-2xl border border-[var(--brand-200)] bg-[var(--brand-50)] p-4">
+                <ShieldCheckIcon className="mt-0.5 size-5 shrink-0 text-[var(--sage-700)]" />
+                <p className="text-[0.68rem] leading-6 text-[var(--muted)]">
+                  وارد حساب {user.name ?? "خودتان"} هستید. نتیجه این ارزیابی
+                  برای شخصی که انتخاب می‌کنید ذخیره می‌شود و دفعه بعد دوباره
+                  قابل استفاده است.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4 rounded-2xl border border-[var(--border)] bg-white p-4">
+                <div className="flex items-start gap-3">
+                  <ShieldCheckIcon className="mt-0.5 size-5 shrink-0 text-[var(--sage-700)]" />
+                  <p className="text-[0.68rem] leading-6 text-[var(--muted)]">
+                    بدون حساب هم نتیجه را می‌بینید؛ برای ذخیره اطلاعات خودتان
+                    یا افراد دیگر و استفاده در خریدهای بعدی، وارد حساب شوید.
+                  </p>
+                </div>
+                <Link
+                  href="/account/sign-up?next=/hair-assessment"
+                  className="mt-3 inline-flex min-h-9 items-center rounded-full bg-[var(--brand-700)] px-3 text-[0.62rem] font-black text-white"
+                >
+                  عضویت و ذخیره اطلاعات
+                </Link>
+              </div>
+            )}
 
             <Link
               href="/"
@@ -88,7 +124,16 @@ export default function HairAssessmentPage() {
             aria-label="پرسش‌نامه ارزیابی مو"
             className="overflow-hidden rounded-[1.75rem] border border-[var(--border)] bg-white shadow-[0_24px_70px_rgba(55,37,43,0.09)]"
           >
-            <AssessmentForm />
+            <AssessmentForm
+              profiles={profiles.map((profile) => ({
+                id: profile.id,
+                name: profile.name,
+                type: profile.type,
+                relationshipLabel: profile.relationshipLabel,
+                hasHairProfile: Boolean(profile.hairProfile?.hairType),
+              }))}
+              defaultProfileId={requestedProfileId}
+            />
           </section>
         </div>
       </div>

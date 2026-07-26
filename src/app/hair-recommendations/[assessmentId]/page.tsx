@@ -8,6 +8,7 @@ import {
   SparklesIcon,
 } from "@/components/icons";
 import { ProductVisual } from "@/components/product-card";
+import { getCurrentUser } from "@/features/auth/session";
 import { getHairAssessment } from "@/features/hair-assessment/persistence";
 import { getActiveRecommendationProducts } from "@/features/hair-assessment/product-repository";
 import { rankProducts } from "@/features/hair-assessment/recommendations";
@@ -61,11 +62,23 @@ export default async function HairRecommendationsPage({
   params: Promise<{ assessmentId: string }>;
 }) {
   const { assessmentId } = await params;
-  const assessment = await getHairAssessment(assessmentId);
+  const [assessment, currentUser] = await Promise.all([
+    getHairAssessment(assessmentId),
+    getCurrentUser(),
+  ]);
 
-  if (!assessment) {
+  if (
+    !assessment ||
+    (assessment.careProfile &&
+      assessment.careProfile.userId !== currentUser?.id)
+  ) {
     notFound();
   }
+
+  const recipientName = assessment.careProfile?.name;
+  const assessmentHref = assessment.careProfile
+    ? `/hair-assessment?profile=${assessment.careProfile.id}`
+    : "/hair-assessment";
 
   const answers: AssessmentAnswers = {
     hairType: assessment.hairType,
@@ -108,7 +121,7 @@ export default async function HairRecommendationsPage({
               </li>
               <li aria-hidden="true">/</li>
               <li aria-current="page" className="font-bold text-[var(--ink)]">
-                پیشنهادهای من
+                {recipientName ? `پیشنهادهای ${recipientName}` : "پیشنهادهای من"}
               </li>
             </ol>
           </nav>
@@ -120,7 +133,9 @@ export default async function HairRecommendationsPage({
                 ارزیابی با موفقیت کامل شد
               </div>
               <h1 className="text-balance mt-5 text-3xl font-extrabold leading-[1.55] text-[var(--ink)] sm:text-5xl">
-                پیشنهادهای شخصی شما آماده است
+                {recipientName
+                  ? `پیشنهادهای مناسب ${recipientName} آماده است`
+                  : "پیشنهادهای شخصی شما آماده است"}
               </h1>
               <p className="mt-4 max-w-2xl text-sm leading-8 text-[var(--muted)] sm:text-base">
                 این محصولات از فیلترهای بودجه و سازگاری شما عبور کرده‌اند و بر
@@ -128,10 +143,10 @@ export default async function HairRecommendationsPage({
               </p>
             </div>
             <Link
-              href="/hair-assessment"
+              href={assessmentHref}
               className="inline-flex min-h-11 w-fit items-center gap-2 rounded-full border border-[var(--border)] bg-white px-5 text-xs font-black text-[var(--ink)] transition hover:border-[var(--brand-300)]"
             >
-              ویرایش پاسخ‌ها
+                به‌روزرسانی پاسخ‌ها
               <ArrowLeftIcon className="size-4" />
             </Link>
           </div>
@@ -146,7 +161,9 @@ export default async function HairRecommendationsPage({
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-[0.65rem] font-black text-[var(--brand-700)]">
-                پروفایل مراقبت شما
+                {recipientName
+                  ? `پروفایل مراقبت ${recipientName}`
+                  : "پروفایل مراقبت شما"}
               </p>
               <h2
                 id="assessment-summary"
@@ -359,7 +376,7 @@ export default async function HairRecommendationsPage({
               محدودیت‌های شما سازگار باشد در کاتالوگ فعال نیست.
             </p>
             <Link
-              href="/hair-assessment"
+              href={assessmentHref}
               className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-full bg-[var(--brand-700)] px-6 text-sm font-black text-white"
             >
               ویرایش پاسخ‌ها
@@ -378,7 +395,7 @@ export default async function HairRecommendationsPage({
             </h2>
           </div>
           <Link
-            href="/hair-assessment"
+            href={assessmentHref}
             className="mt-5 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-white px-5 text-xs font-black text-[var(--brand-950)] sm:mt-0"
           >
             ارزیابی دوباره

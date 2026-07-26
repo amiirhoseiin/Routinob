@@ -14,9 +14,25 @@ export default async function HairProductsPage() {
 
   return (
     <HairProductList
+      key="all-hair-products"
       products={products.map((product) => ({
-        ...product,
+        id: product.id,
+        name: product.name,
+        shortDescription: product.shortDescription,
         price: Number(product.price),
+        suitableHairTypes: product.suitableHairTypes,
+        suitableScalpTypes: product.suitableScalpTypes,
+        supportedConcerns: product.supportedConcerns,
+        isColorSafe: product.isColorSafe,
+        hasStrongFragrance: product.hasStrongFragrance,
+        category: {
+          name: product.category.name,
+          slug: product.category.slug,
+        },
+        brand: {
+          name: product.brand.name,
+          slug: product.brand.slug,
+        },
       }))}
     />
   );

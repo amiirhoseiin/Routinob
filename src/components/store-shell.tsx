@@ -1,15 +1,21 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeftIcon, ShieldCheckIcon } from "./icons";
+import { getCurrentUser, type CurrentUser } from "@/features/auth/session";
+import { ArrowLeftIcon, ShieldCheckIcon, UserIcon } from "./icons";
+import { SiteMenu } from "./site-menu";
 
-export function SiteHeader() {
+export async function SiteHeader() {
+  const user = await getCurrentUser();
+
   return (
     <header className="sticky top-0 z-50 border-b border-[rgba(74,105,99,0.14)] bg-[rgba(255,250,245,0.9)] shadow-[0_10px_35px_rgba(35,49,47,0.05)] backdrop-blur-xl">
-      <div className="store-container grid h-16 grid-cols-[1fr_auto] items-center gap-3 px-4 sm:h-[4.5rem] sm:gap-6 sm:px-6 lg:grid-cols-[1fr_auto_1fr] lg:px-8">
+      <div className="store-container flex h-16 items-center gap-2 px-4 sm:h-[4.5rem] sm:gap-3 sm:px-6 lg:px-8">
+        <SiteMenu />
+
         <Link
           href="/"
           aria-label="روتینوب، صفحه اصلی"
-          className="inline-flex min-h-11 w-fit items-center justify-self-start"
+          className="inline-flex min-h-11 shrink-0 items-center"
         >
           <Image
             src="/images/brand/routinob-logo-horizontal-dark.png"
@@ -18,11 +24,11 @@ export function SiteHeader() {
             alt=""
             loading="eager"
             sizes="(max-width: 639px) 7rem, 9.5rem"
-            className="h-auto w-28 sm:w-[9.5rem]"
+            className="h-auto w-24 sm:w-[9.5rem]"
           />
         </Link>
 
-        <p className="hidden items-center gap-2.5 text-xs font-bold text-[var(--muted)] lg:inline-flex">
+        <p className="mx-auto hidden items-center gap-2.5 text-xs font-bold text-[var(--muted)] lg:inline-flex">
           <span
             aria-hidden="true"
             className="h-px w-5 bg-[var(--brand-300)]"
@@ -30,16 +36,51 @@ export function SiteHeader() {
           مراقبت مو، متناسب با نیاز تو
         </p>
 
+        <HeaderAccountLink user={user} />
+
         <Link
           href="/hair-assessment"
           aria-label="روتین مناسبت رو بساز"
-          className="inline-flex min-h-11 shrink-0 items-center justify-center justify-self-end gap-1 rounded-full bg-[var(--brand-700)] px-2.5 text-[0.68rem] font-black text-white shadow-[0_8px_24px_rgba(23,100,94,0.18)] transition duration-200 hover:-translate-y-px hover:bg-[var(--brand-800)] hover:shadow-[0_10px_28px_rgba(23,100,94,0.23)] sm:gap-2 sm:px-5 sm:text-sm"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-full bg-[var(--brand-700)] px-2.5 text-[0.68rem] font-black text-white shadow-[0_8px_24px_rgba(23,100,94,0.18)] transition duration-200 hover:-translate-y-px hover:bg-[var(--brand-800)] hover:shadow-[0_10px_28px_rgba(23,100,94,0.23)] sm:gap-2 sm:px-5 sm:text-sm"
         >
-          روتین مناسبت رو بساز
+          <span className="sm:hidden">ساخت روتین</span>
+          <span className="hidden sm:inline">روتین مناسبت رو بساز</span>
           <ArrowLeftIcon className="size-3.5 sm:size-4" />
         </Link>
       </div>
     </header>
+  );
+}
+
+function HeaderAccountLink({ user }: { user: CurrentUser | null }) {
+  const firstName = user?.name?.trim().split(/\s+/)[0];
+  const initial = firstName?.slice(0, 1) || "ر";
+
+  return (
+    <Link
+      href={user ? "/account" : "/account/sign-in"}
+      aria-label={user ? `مشاهده پروفایل ${firstName ?? ""}`.trim() : "ورود یا عضویت"}
+      title={user ? "پروفایل من" : "ورود یا عضویت"}
+      className="group ms-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-[var(--border)] bg-white/85 px-0 text-[var(--brand-800)] shadow-[0_8px_24px_rgba(35,49,47,0.06)] transition duration-200 hover:-translate-y-px hover:border-[var(--brand-300)] hover:bg-white sm:px-3.5 lg:ms-0"
+    >
+      {user ? (
+        <span className="relative grid size-8 place-items-center rounded-full bg-[var(--brand-100)] text-xs font-black">
+          {initial}
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 end-0 size-2.5 rounded-full border-2 border-white bg-[var(--sage-700)]"
+          />
+        </span>
+      ) : (
+        <span className="grid size-8 place-items-center rounded-full bg-[var(--brand-50)] transition group-hover:bg-[var(--brand-100)]">
+          <UserIcon className="size-[1.15rem]" />
+        </span>
+      )}
+
+      <span className="hidden text-[0.68rem] font-black sm:inline">
+        {user ? firstName || "پروفایل من" : "ورود / عضویت"}
+      </span>
+    </Link>
   );
 }
 

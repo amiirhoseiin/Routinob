@@ -10,47 +10,7 @@ import { HeroSection } from "@/components/hero-section";
 import { ProductCard } from "@/components/product-card";
 import { BeautyVisualStory } from "@/components/interactive-beauty-visuals";
 import { getStorefrontProducts } from "@/features/hair-assessment/product-repository";
-
-const categories = [
-  {
-    title: "مراقبت مو",
-    eyebrow: "شامپو، ماسک، سرم و بیشتر",
-    monogram: "مو",
-    accent: "#b6ddd6",
-    href: "/hair-products",
-    active: true,
-  },
-  {
-    title: "مراقبت پوست",
-    eyebrow: "پاک‌سازی، آبرسانی و درمان",
-    monogram: "پو",
-    accent: "#f3ced5",
-  },
-  {
-    title: "آرایش و زیبایی",
-    eyebrow: "چهره، چشم و لب",
-    monogram: "آر",
-    accent: "#e2d8ef",
-  },
-  {
-    title: "عطر و رایحه",
-    eyebrow: "رایحه‌های شخصی و روزانه",
-    monogram: "عط",
-    accent: "#f2dfc0",
-  },
-  {
-    title: "مراقبت بدن",
-    eyebrow: "شست‌وشو، رطوبت و آرامش",
-    monogram: "بد",
-    accent: "#d5e8e3",
-  },
-  {
-    title: "بهداشت شخصی",
-    eyebrow: "انتخاب‌های روزمره مطمئن",
-    monogram: "به",
-    accent: "#cfe5ea",
-  },
-] as const;
+import { STORE_DEPARTMENTS } from "@/features/storefront/departments";
 
 export default function Home() {
   return (
@@ -66,8 +26,16 @@ export default function Home() {
           description="فروشگاه روتینوب برای همه نیازهای زیبایی و مراقبت شخصی طراحی شده؛ شروع ما از مراقبت مو است."
         />
         <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {categories.map((category) => (
-            <CategoryTile key={category.title} {...category} />
+          {STORE_DEPARTMENTS.map((department) => (
+            <CategoryTile
+              key={department.id}
+              title={department.title}
+              eyebrow={department.eyebrow}
+              monogram={department.monogram}
+              accent={department.accent}
+              href={department.href}
+              active={department.status === "active"}
+            />
           ))}
         </div>
       </section>

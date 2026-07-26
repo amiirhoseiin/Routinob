@@ -7,11 +7,74 @@ datasource db {
 }
 
 model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions     UserSession[]
+  careProfiles CareProfile[]
+}
+
+model UserSession {
   id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
+  tokenHash String   @unique
+  expiresAt DateTime
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum CareProfileType {
+  SELF
+  OTHER
+}
+
+model CareProfile {
+  id                String          @id @default(cuid())
+  name              String
+  type              CareProfileType
+  relationshipLabel String?
+  isDefault         Boolean         @default(false)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  hairProfile HairProfile?
+  assessments HairAssessment[]
+
+  @@unique([userId, type, name])
+  @@index([userId, createdAt])
+  @@index([userId, isDefault])
+}
+
+model HairProfile {
+  id                  String               @id @default(cuid())
+  hairType            HairType?
+  scalpType           ScalpType?
+  primaryConcern      PrimaryConcern?
+  isColorTreated      Boolean?
+  fragrancePreference FragrancePreference?
+  budgetMaximum       Decimal?             @db.Decimal(12, 0)
+  derivedNeeds        HairCareNeed[]
+  derivedRequirements ProductRequirement[]
+  derivedRestrictions ProductRestriction[]
+  experienceNotes     String?
+  lastAssessedAt      DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  careProfileId String      @unique
+  careProfile   CareProfile @relation(fields: [careProfileId], references: [id], onDelete: Cascade)
 }
 
 enum HairType {
@@ -71,7 +134,11 @@ model HairAssessment {
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
+  careProfileId String?
+  careProfile   CareProfile? @relation(fields: [careProfileId], references: [id], onDelete: SetNull)
+
   @@index([createdAt])
+  @@index([careProfileId, createdAt])
 }
 
 model Brand {
