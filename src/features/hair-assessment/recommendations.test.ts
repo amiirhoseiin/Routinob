@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { generateRecommendationExplanation } from "./explanation";
-import { isProductEligible } from "./product-filter";
+import {
+  getProductRecommendationWarnings,
+  isProductEligible,
+} from "./product-filter";
 import { rankProducts } from "./recommendations";
 import { deriveHairProfile } from "./rule-engine";
 import type {
@@ -10,12 +13,22 @@ import type {
 } from "./types";
 
 const assessment: AssessmentAnswers = {
+  assessmentVersion: 2,
   hairType: "CURLY",
   scalpType: "DRY",
   primaryConcern: "FRIZZ",
+  secondaryConcerns: [],
   isColorTreated: true,
+  isBleached: false,
+  heatStylingFrequency: "RARELY_OR_NEVER",
+  scalpSymptoms: [],
+  hairLossPattern: null,
+  specialConsiderations: [],
   fragrancePreference: "AVOID_STRONG_FRAGRANCE",
   budgetMaximum: 500_000,
+  safetySignals: [],
+  requiresProfessionalReview: false,
+  requiresIngredientReview: false,
 };
 
 function product(
@@ -30,6 +43,7 @@ function product(
     supportedConcerns: ["FRIZZ"],
     isColorSafe: true,
     hasStrongFragrance: false,
+    applicationArea: "SCALP",
     ...overrides,
   };
 }
@@ -57,10 +71,21 @@ test("derives structured needs, requirements, and restrictions", () => {
   );
 });
 
-test("excludes products with strong fragrance when it is restricted", () => {
+test("excludes known strong fragrance but keeps unknown claims as caveats", () => {
   assert.equal(
     isProductEligible(product({ hasStrongFragrance: true }), assessment),
     false,
+  );
+  assert.equal(
+    isProductEligible(product({ hasStrongFragrance: null }), assessment),
+    true,
+  );
+  assert.deepEqual(
+    getProductRecommendationWarnings(
+      product({ hasStrongFragrance: null }),
+      assessment,
+    ),
+    ["FRAGRANCE_UNVERIFIED"],
   );
 });
 
@@ -75,7 +100,7 @@ test("excludes products above the maximum budget", () => {
   );
 });
 
-test("excludes explicitly non-color-safe products for color-treated hair", () => {
+test("excludes known color conflicts but keeps unknown claims as caveats", () => {
   assert.equal(
     isProductEligible(product({ isColorSafe: false }), assessment),
     false,
@@ -84,6 +109,99 @@ test("excludes explicitly non-color-safe products for color-treated hair", () =>
     isProductEligible(product({ isColorSafe: null }), assessment),
     true,
   );
+  assert.deepEqual(
+    getProductRecommendationWarnings(
+      product({ isColorSafe: null }),
+      assessment,
+    ),
+    ["COLOR_SAFETY_UNVERIFIED"],
+  );
+});
+
+test("applies scalp compatibility only to products used on the scalp", () => {
+  assert.equal(
+    isProductEligible(
+      product({ suitableScalpTypes: ["OILY"], applicationArea: "SCALP" }),
+      assessment,
+    ),
+    false,
+  );
+  assert.equal(
+    isProductEligible(
+      product({
+        suitableScalpTypes: ["OILY"],
+        applicationArea: "LENGTHS",
+      }),
+      assessment,
+    ),
+    true,
+  );
+});
+
+test("requires a match with a primary, secondary, or derived damage concern", () => {
+  assert.equal(
+    isProductEligible(product({ supportedConcerns: ["DANDRUFF"] }), assessment),
+    false,
+  );
+  assert.equal(
+    isProductEligible(
+      product({ supportedConcerns: ["DRYNESS"] }),
+      { ...assessment, secondaryConcerns: ["DRYNESS"] },
+    ),
+    true,
+  );
+  assert.equal(
+    isProductEligible(
+      product({ supportedConcerns: ["DAMAGE"] }),
+      { ...assessment, isBleached: true },
+    ),
+    true,
+  );
+});
+
+test("blocks medical review but ranks ingredient-review candidates with a caveat", () => {
+  assert.equal(
+    isProductEligible(product(), {
+      ...assessment,
+      requiresProfessionalReview: true,
+    }),
+    false,
+  );
+  assert.equal(
+    isProductEligible(product(), {
+      ...assessment,
+      requiresIngredientReview: true,
+    }),
+    true,
+  );
+  assert.deepEqual(
+    rankProducts([product()], {
+      ...assessment,
+      requiresIngredientReview: true,
+    })[0].warnings,
+    ["INGREDIENT_REVIEW_REQUIRED"],
+  );
+});
+
+test("does not award unverified color or fragrance factors", () => {
+  const [recommendation] = rankProducts(
+    [
+      product({
+        isColorSafe: null,
+        hasStrongFragrance: null,
+      }),
+    ],
+    assessment,
+  );
+
+  assert.ok(!recommendation.factors.includes("COLOR_SAFE"));
+  assert.ok(!recommendation.factors.includes("FRAGRANCE"));
+  assert.deepEqual(recommendation.warnings, [
+    "COLOR_SAFETY_UNVERIFIED",
+    "FRAGRANCE_UNVERIFIED",
+  ]);
+  assert.doesNotMatch(recommendation.explanation, /ایمن بودن برای موهای رنگ‌شده/);
+  assert.doesNotMatch(recommendation.explanation, /نداشتن رایحه قوی/);
 });
 
 test("orders deterministically by score and then stable product id", () => {
@@ -91,7 +209,7 @@ test("orders deterministically by score and then stable product id", () => {
     [
       product({
         id: "z-lower-score",
-        supportedConcerns: ["DRYNESS"],
+        applicationArea: "LENGTHS",
         price: 490_000,
       }),
       product({ id: "b-equal-score" }),
@@ -105,6 +223,86 @@ test("orders deterministically by score and then stable product id", () => {
     ["a-equal-score", "b-equal-score", "z-lower-score"],
   );
   assert.ok(ranked[0].score > ranked[2].score);
+});
+
+test("uses secondary concerns and damage exposure as explainable rank factors", () => {
+  const secondaryRanked = rankProducts(
+    [
+      product({ id: "z-primary-only" }),
+      product({
+        id: "a-primary-and-secondary",
+        supportedConcerns: ["FRIZZ", "DRYNESS"],
+      }),
+    ],
+    { ...assessment, secondaryConcerns: ["DRYNESS"] },
+  );
+
+  assert.equal(secondaryRanked[0].product.id, "a-primary-and-secondary");
+  assert.ok(secondaryRanked[0].factors.includes("SECONDARY_CONCERN"));
+
+  const damageRanked = rankProducts(
+    [
+      product({ id: "z-no-damage" }),
+      product({
+        id: "a-damage-aware",
+        supportedConcerns: ["FRIZZ", "DAMAGE"],
+      }),
+    ],
+    { ...assessment, isBleached: true },
+  );
+
+  assert.equal(damageRanked[0].product.id, "a-damage-aware");
+  assert.ok(damageRanked[0].factors.includes("DAMAGE_EXPOSURE"));
+});
+
+test("treats breakage as damage rather than scalp hair-loss support", () => {
+  const breakageAssessment: AssessmentAnswers = {
+    ...assessment,
+    primaryConcern: "HAIR_LOSS",
+    hairLossPattern: "BREAKAGE",
+  };
+
+  assert.deepEqual(deriveHairProfile(breakageAssessment).needs, [
+    "REPAIR",
+    "SCALP_HYDRATION",
+  ]);
+  assert.equal(
+    isProductEligible(
+      product({ supportedConcerns: ["DAMAGE"] }),
+      breakageAssessment,
+    ),
+    true,
+  );
+});
+
+test("normalizes secondary breakage before scoring products", () => {
+  const ranked = rankProducts(
+    [
+      product({
+        id: "hair-loss-support",
+        supportedConcerns: ["FRIZZ", "HAIR_LOSS"],
+      }),
+      product({
+        id: "damage-repair",
+        supportedConcerns: ["FRIZZ", "DAMAGE"],
+      }),
+    ],
+    {
+      ...assessment,
+      secondaryConcerns: ["HAIR_LOSS"],
+      hairLossPattern: "BREAKAGE",
+    },
+  );
+
+  assert.equal(ranked[0].product.id, "damage-repair");
+  assert.ok(ranked[0].factors.includes("SECONDARY_CONCERN"));
+  assert.ok(
+    !ranked
+      .find(({ product: rankedProduct }) =>
+        rankedProduct.id === "hair-loss-support"
+      )!
+      .factors.includes("SECONDARY_CONCERN"),
+  );
 });
 
 test("builds explanation from actual matched factors", () => {

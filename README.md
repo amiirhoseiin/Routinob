@@ -1,36 +1,142 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Routinob
 
-## Getting Started
+Routinob is a Next.js hair-care recommendation MVP. Its conversational
+assessment uses a small internal Python service to turn Persian free text into
+validated facts. Product filtering, ranking, explanations, and routine
+construction remain deterministic application logic and are never delegated to
+the LLM.
 
-First, run the development server:
+The adaptive v2 flow records primary and secondary concerns, scalp symptoms,
+color and bleach exposure, heat styling, hair-loss pattern when relevant,
+special contexts, fragrance preference, and per-product budget. Medical safety
+signals stop recommendation generation until professional review is complete.
+Ingredient-review contexts remain visible as explicit caveats on deterministic
+product candidates; they do not become product-selection instructions for the
+model.
+
+## Hair product catalog
+
+The MVP seed contains a source-backed Iranian-market catalog. Each active
+product has a primary image, size, form, suitability fields, concerns,
+ingredient highlights, benefits, usage guidance, stock state, a source URL,
+and a TOMAN price observation. Price observations are append-only in
+`ProductPriceSnapshot`; `Product.price` is the current denormalized value used
+by the deterministic filter and ranking engine.
+
+Run the idempotent catalog seed after applying migrations:
+
+```bash
+npx prisma migrate deploy
+npx prisma generate
+npx prisma db seed
+```
+
+Catalog prices are observations with `priceCheckedAt`, source, confidence, and
+expiry metadata—not a promise that a retailer will keep the same price. Refresh
+the seed evidence before presenting an old snapshot as current. Unsupported
+color-safety or fragrance claims remain unknown. Known conflicts fail closed;
+unknown claims can appear as lower-scored candidates with an explicit caveat.
+
+## Recommended hair routines
+
+The recommendation result includes both ranked individual products and a
+deterministic multi-step routine. The routine builder selects the highest-ranked
+compatible option for cleansing and conditioning, then adds treatment,
+leave-in, or scalp-care steps only when the assessment makes them relevant.
+Users can include or remove each item, see both the full routine cost and their
+selected total, and persist the selection with per-item price and instruction
+snapshots. The LLM does not choose routine products.
+
+## Prerequisites
+
+- Node.js and npm
+- Python 3.11–3.13 (Python 3.12 is used by Docker)
+- Docker, for PostgreSQL and optionally the Python service
+
+## Configuration
+
+Copy `.env.example` to `.env`, keep the database settings, and set:
+
+```dotenv
+HAIR_AI_SERVICE_URL=http://127.0.0.1:8001
+HAIR_AI_SERVICE_TOKEN=<a-long-random-internal-token>
+OPENAI_API_KEY=<your-server-side-openai-api-key>
+OPENAI_HAIR_ASSESSMENT_MODEL=gpt-5.6-terra
+```
+
+Generate the internal token locally, for example:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+`OPENAI_API_KEY` is consumed only by the Python service. Never prefix any of
+these values with `NEXT_PUBLIC_` and never commit the real `.env` file.
+
+## Local development
+
+Install the web application and start PostgreSQL:
+
+```bash
+npm install
+docker compose --env-file .env -f docker/compose.yaml up -d postgres
+npx prisma generate
+npx prisma migrate dev
+```
+
+Create the Python environment:
+
+```bash
+cd services/hair-assessment-ai
+python -m venv .venv
+```
+
+Activate it, then install the service and its test dependencies:
+
+```bash
+# PowerShell
+.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+
+# bash/zsh
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+```
+
+Return to the repository root. One command starts Next.js and the Python service;
+it automatically uses the project virtual environment and shares an ephemeral
+internal service token when one is not configured:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The web application is available at
+[http://localhost:3000](http://localhost:3000), and the Python health endpoint
+is at [http://localhost:8001/health](http://localhost:8001/health).
+Use `npm run dev:web` when you intentionally want to run only Next.js, or
+`npm run ai:dev` for only the Python service.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Alternatively, run PostgreSQL and the AI service in Docker:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+docker compose --env-file .env -f docker/compose.yaml up -d postgres hair-assessment-ai
+npm run dev:web
+```
 
-## Learn More
+## Validation
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+cd services/hair-assessment-ai
+python -m pytest
+python -m ruff check .
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+From the repository root:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```

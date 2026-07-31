@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AddToCartButton } from "@/components/add-to-cart-button";
 import {
   ArrowLeftIcon,
   CheckIcon,
+  ShieldCheckIcon,
   SparklesIcon,
 } from "@/components/icons";
 import { ProductVisual } from "@/components/product-card";
@@ -12,6 +14,7 @@ import { getActiveRecommendationProducts } from "@/features/hair-assessment/prod
 import { rankProducts } from "@/features/hair-assessment/recommendations";
 import type {
   AssessmentAnswers,
+  RecommendationWarning,
   ScoredProduct,
 } from "@/features/hair-assessment/types";
 
@@ -22,6 +25,13 @@ export const metadata: Metadata = {
 };
 
 const numberFormatter = new Intl.NumberFormat("fa-IR");
+const recommendationWarningLabels: Record<RecommendationWarning, string> = {
+  INGREDIENT_REVIEW_REQUIRED:
+    "سازگاری ترکیبات با شرایط ثبت‌شده پیش از خرید بررسی شود.",
+  COLOR_SAFETY_UNVERIFIED:
+    "ادعای سازگاری با موی رنگ‌شده در کاتالوگ تأیید نشده است.",
+  FRAGRANCE_UNVERIFIED: "شدت رایحه در کاتالوگ تأیید نشده است.",
+};
 type StoredRecommendationProduct = Awaited<
   ReturnType<typeof getActiveRecommendationProducts>
 >[number];
@@ -48,6 +58,13 @@ export default async function ShoppingPage({
     profiles.find((profile) => profile.isDefault) ??
     profiles[0];
   const hairProfile = selectedProfile?.hairProfile;
+  const requiresProfessionalReview = Boolean(
+    hairProfile?.requiresProfessionalReview,
+  );
+  const requiresIngredientReview = Boolean(
+    hairProfile?.requiresIngredientReview,
+  );
+  const recommendationBlocked = requiresProfessionalReview;
   const hasCompleteProfile = Boolean(
     hairProfile?.hairType &&
       hairProfile.scalpType &&
@@ -59,7 +76,12 @@ export default async function ShoppingPage({
 
   let recommendations: ScoredProduct<ShoppingRecommendationProduct>[] = [];
 
-  if (selectedProfile && hairProfile && hasCompleteProfile) {
+  if (
+    selectedProfile &&
+    hairProfile &&
+    hasCompleteProfile &&
+    !recommendationBlocked
+  ) {
     const answers: AssessmentAnswers = {
       hairType: hairProfile.hairType!,
       scalpType: hairProfile.scalpType!,
@@ -67,6 +89,17 @@ export default async function ShoppingPage({
       isColorTreated: hairProfile.isColorTreated!,
       fragrancePreference: hairProfile.fragrancePreference!,
       budgetMaximum: Number(hairProfile.budgetMaximum),
+      assessmentVersion: hairProfile.assessmentVersion,
+      secondaryConcerns: hairProfile.secondaryConcerns,
+      isBleached: hairProfile.isBleached,
+      heatStylingFrequency: hairProfile.heatStylingFrequency,
+      scalpSymptoms: hairProfile.scalpSymptoms,
+      hairLossPattern: hairProfile.hairLossPattern,
+      specialConsiderations: hairProfile.specialConsiderations,
+      safetySignals: hairProfile.safetySignals,
+      requiresProfessionalReview,
+      professionalReviewReason: hairProfile.professionalReviewReason,
+      requiresIngredientReview,
     };
     const products = await getActiveRecommendationProducts();
 
@@ -180,17 +213,22 @@ export default async function ShoppingPage({
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                   <p className="text-xs font-black text-[var(--brand-700)]">
-                    انتخاب‌های نزدیک‌تر به نیاز
+                    {recommendationBlocked
+                      ? "بررسی تکمیلی لازم است"
+                      : "انتخاب‌های نزدیک‌تر به نیاز"}
                   </p>
                   <h2
                     id="profile-shopping-recommendations"
                     className="mt-2 text-2xl font-black text-[var(--ink)]"
                   >
-                    محصولات مناسب {selectedProfile.name}
+                    {recommendationBlocked
+                      ? "پیشنهاد خرید فعلاً متوقف است"
+                      : `محصولات مناسب ${selectedProfile.name}`}
                   </h2>
                   <p className="mt-2 text-xs leading-6 text-[var(--muted)]">
-                    این فهرست همین حالا از اطلاعات ذخیره‌شده این پروفایل
-                    بازسازی شده است.
+                    {recommendationBlocked
+                      ? "تا رفع محدودیت ایمنی، هیچ محصولی از روی این پروفایل رتبه‌بندی نمی‌شود."
+                      : "این فهرست همین حالا از اطلاعات ذخیره‌شده این پروفایل بازسازی شده است."}
                   </p>
                 </div>
                 <Link
@@ -201,7 +239,19 @@ export default async function ShoppingPage({
                 </Link>
               </div>
 
-              {recommendations.length > 0 ? (
+              {!recommendationBlocked && requiresIngredientReview && (
+                <IngredientReviewNotice name={selectedProfile.name} />
+              )}
+
+              {recommendationBlocked ? (
+                <ProfileReviewRequired
+                  name={selectedProfile.name}
+                  profileId={selectedProfile.id}
+                  requiresProfessionalReview={requiresProfessionalReview}
+                  requiresIngredientReview={requiresIngredientReview}
+                  reason={hairProfile?.professionalReviewReason}
+                />
+              ) : recommendations.length > 0 ? (
                 <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                   {recommendations.map((recommendation, index) => (
                     <article
@@ -212,6 +262,7 @@ export default async function ShoppingPage({
                         <ProductVisual
                           categorySlug={recommendation.product.category.slug}
                           categoryName={recommendation.product.category.name}
+                          image={recommendation.product.images[0]}
                         />
                         <span className="absolute right-4 top-4 rounded-full bg-[var(--brand-950)] px-3 py-1 text-[0.58rem] font-black text-white">
                           انتخاب {numberFormatter.format(index + 1)}
@@ -233,6 +284,9 @@ export default async function ShoppingPage({
                             {recommendation.explanation}
                           </p>
                         </div>
+                        <RecommendationWarnings
+                          warnings={recommendation.warnings}
+                        />
                         <div className="mt-5 flex items-end justify-between gap-3">
                           <p className="text-base font-black text-[var(--ink)]">
                             <bdi className="persian-numeral">
@@ -247,6 +301,16 @@ export default async function ShoppingPage({
                           <span className="rounded-full bg-[var(--brand-50)] px-2.5 py-1 text-[0.58rem] font-black text-[var(--brand-800)]">
                             امتیاز {numberFormatter.format(recommendation.score)}
                           </span>
+                        </div>
+                        <div className="mt-4 border-t border-[var(--border-soft)] pt-4">
+                          <AddToCartButton
+                            productId={recommendation.product.id}
+                            disabled={
+                              recommendation.product.availability !==
+                                "IN_STOCK" &&
+                              recommendation.product.availability !== "LIMITED"
+                            }
+                          />
                         </div>
                       </div>
                     </article>
@@ -311,5 +375,93 @@ function EmptyRecommendations({ name }: { name: string }) {
         فعال نیست.
       </p>
     </div>
+  );
+}
+
+function ProfileReviewRequired({
+  name,
+  profileId,
+  requiresProfessionalReview,
+  requiresIngredientReview,
+  reason,
+}: {
+  name: string;
+  profileId: string;
+  requiresProfessionalReview: boolean;
+  requiresIngredientReview: boolean;
+  reason?: string | null;
+}) {
+  return (
+    <div className="mt-6 rounded-[1.75rem] border border-amber-200 bg-amber-50 p-6 sm:p-8">
+      <div className="flex items-start gap-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white text-amber-800 shadow-sm">
+          <ShieldCheckIcon className="size-6" />
+        </span>
+        <div>
+          <p className="text-xs font-black text-amber-800">
+            توقف ایمن پیشنهاد محصول
+          </p>
+          <h3 className="mt-2 text-xl font-black leading-9 text-[var(--ink)]">
+            پیش از خرید برای {name} یک بررسی تکمیلی لازم است
+          </h3>
+          <p className="mt-2 max-w-3xl text-xs leading-7 text-amber-950">
+            {requiresProfessionalReview
+              ? "به‌دلیل نشانه یا اطلاعات تکمیلی موردنیاز، ابتدا باید پزشک یا متخصص پوست و مو وضعیت را بررسی کند."
+              : "سازگاری ترکیبات محصولات باید پیش از انتخاب، به‌صورت دقیق بررسی شود."}
+            {requiresProfessionalReview &&
+              requiresIngredientReview &&
+              " بررسی ترکیبات نیز جداگانه لازم است."}
+          </p>
+          {reason && (
+            <p className="mt-3 rounded-xl bg-white/75 px-3 py-2 text-xs leading-6 text-[var(--ink)]">
+              <span className="font-black">دلیل ثبت‌شده: </span>
+              {reason}
+            </p>
+          )}
+          <Link
+            href={`/hair-assessment?profile=${profileId}`}
+            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-amber-900 px-5 text-xs font-black text-white"
+          >
+            بازبینی ارزیابی
+            <ArrowLeftIcon className="size-4" />
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function IngredientReviewNotice({ name }: { name: string }) {
+  return (
+    <div className="mt-6 flex items-start gap-3 rounded-[1.5rem] border border-amber-200 bg-amber-50 p-5">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-amber-800 shadow-sm">
+        <ShieldCheckIcon className="size-5" />
+      </span>
+      <div>
+        <p className="text-xs font-black text-amber-900">
+          گزینه‌ها برای {name} نمایش داده شده‌اند
+        </p>
+        <p className="mt-1 max-w-3xl text-[0.68rem] leading-6 text-amber-950">
+          این رتبه‌بندی تأیید ایمنی ترکیبات نیست. برچسب هر محصول باید پیش از
+          خرید با حساسیت یا شرایط ثبت‌شده تطبیق داده شود.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function RecommendationWarnings({
+  warnings,
+}: {
+  warnings: RecommendationWarning[];
+}) {
+  if (warnings.length === 0) return null;
+
+  return (
+    <ul className="mt-3 space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[0.58rem] leading-5 text-amber-950">
+      {warnings.map((warning) => (
+        <li key={warning}>• {recommendationWarningLabels[warning]}</li>
+      ))}
+    </ul>
   );
 }

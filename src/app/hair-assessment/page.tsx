@@ -8,17 +8,19 @@ import {
 } from "@/components/icons";
 import { getCurrentUser } from "@/features/auth/session";
 import { getCareProfilesForUser } from "@/features/care-profiles/repository";
+import { AssessmentAgent } from "./assessment-agent";
 import { AssessmentForm } from "./assessment-form";
 
 export const metadata: Metadata = {
   title: "ارزیابی هوشمند مو",
-  description: "شش سؤال کوتاه برای دریافت پیشنهاد شخصی محصولات مراقبت از مو",
+  description:
+    "گفت‌وگوی هوشمند برای شناخت ویژگی‌های مو و دریافت پیشنهاد شخصی محصولات مراقبت از مو",
 };
 
 export default async function HairAssessmentPage({
   searchParams,
 }: {
-  searchParams: Promise<{ profile?: string }>;
+  searchParams: Promise<{ profile?: string; mode?: string }>;
 }) {
   const [user, params] = await Promise.all([
     getCurrentUser(),
@@ -30,6 +32,14 @@ export default async function HairAssessmentPage({
   )
     ? params.profile
     : undefined;
+  const useQuestionnaire = params.mode === "form";
+  const assessmentProfiles = profiles.map((profile) => ({
+    id: profile.id,
+    name: profile.name,
+    type: profile.type,
+    relationshipLabel: profile.relationshipLabel,
+    hasHairProfile: Boolean(profile.hairProfile?.hairType),
+  }));
 
   return (
     <main
@@ -64,15 +74,16 @@ export default async function HairAssessmentPage({
                 انتخاب بهتر، با شناخت دقیق‌تر موهایت
               </h1>
               <p className="mt-4 text-sm leading-8 text-white/60">
-                پاسخ‌ها به معیارهای مشخص تبدیل می‌شوند تا محصولات ناسازگار حذف
-                و بهترین تطابق‌ها برای شما مرتب شوند.
+                با زبان خودت توضیح بده؛ دستیار ویژگی‌ها را کشف و به معیارهای
+                مشخص تبدیل می‌کند تا انتخاب نهایی همچنان دقیق و قابل توضیح
+                بماند.
               </p>
 
               <ul className="mt-7 space-y-4 text-xs font-medium text-white/75">
                 {[
-                  "فقط شش سؤال کوتاه",
-                  "فیلتر بر اساس بودجه و ترجیحات",
-                  "دلیل روشن برای هر پیشنهاد",
+                  "سؤال‌های تطبیقی، فقط در صورت نیاز",
+                  "تأیید و اصلاح نتیجه توسط شما",
+                  "انتخاب محصول با قواعد قطعی و شفاف",
                 ].map((item) => (
                   <li key={item} className="flex items-center gap-2.5">
                     <span className="grid size-6 place-items-center rounded-full bg-white/10 text-[var(--blush-300)]">
@@ -121,19 +132,35 @@ export default async function HairAssessmentPage({
           </aside>
 
           <section
-            aria-label="پرسش‌نامه ارزیابی مو"
+            aria-label={
+              useQuestionnaire
+                ? "پرسش‌نامه ارزیابی مو"
+                : "گفت‌وگوی هوشمند ارزیابی مو"
+            }
             className="overflow-hidden rounded-[1.75rem] border border-[var(--border)] bg-white shadow-[0_24px_70px_rgba(55,37,43,0.09)]"
           >
-            <AssessmentForm
-              profiles={profiles.map((profile) => ({
-                id: profile.id,
-                name: profile.name,
-                type: profile.type,
-                relationshipLabel: profile.relationshipLabel,
-                hasHairProfile: Boolean(profile.hairProfile?.hairType),
-              }))}
-              defaultProfileId={requestedProfileId}
-            />
+            {useQuestionnaire ? (
+              <>
+                <div className="border-b border-[var(--border)] bg-[var(--brand-50)] px-5 py-3 text-center text-[0.62rem] text-[var(--muted)]">
+                  مسیر پرسشنامه‌ای فعال است.{" "}
+                  <Link
+                    href="/hair-assessment"
+                    className="font-black text-[var(--brand-700)] underline underline-offset-4"
+                  >
+                    بازگشت به دستیار هوشمند
+                  </Link>
+                </div>
+                <AssessmentForm
+                  profiles={assessmentProfiles}
+                  defaultProfileId={requestedProfileId}
+                />
+              </>
+            ) : (
+              <AssessmentAgent
+                profiles={assessmentProfiles}
+                defaultProfileId={requestedProfileId}
+              />
+            )}
           </section>
         </div>
       </div>

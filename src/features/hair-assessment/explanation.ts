@@ -3,6 +3,7 @@ import type {
   RecommendationProduct,
   ScoreFactor,
 } from "./types";
+import { getPrimaryRecommendationConcern } from "./rule-engine";
 
 const concernLabels: Record<AssessmentAnswers["primaryConcern"], string> = {
   FRIZZ: "کنترل وز مو",
@@ -32,7 +33,15 @@ export function generateRecommendationExplanation(
   const reasons: string[] = [];
 
   if (factors.includes("PRIMARY_CONCERN")) {
-    reasons.push(`کمک به ${concernLabels[assessment.primaryConcern]}`);
+    reasons.push(
+      `کمک به ${concernLabels[getPrimaryRecommendationConcern(assessment)]}`,
+    );
+  }
+  if (factors.includes("SECONDARY_CONCERN")) {
+    reasons.push("پوشش یکی از دغدغه‌های تکمیلی ثبت‌شده");
+  }
+  if (factors.includes("DAMAGE_EXPOSURE")) {
+    reasons.push("تناسب با مواجهه دکلره، حرارت یا آسیب محیطی");
   }
   if (factors.includes("SCALP_TYPE")) {
     reasons.push(`سازگاری با ${scalpLabels[assessment.scalpType]}`);

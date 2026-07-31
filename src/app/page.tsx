@@ -10,6 +10,7 @@ import { HeroSection } from "@/components/hero-section";
 import { ProductCard } from "@/components/product-card";
 import { BeautyVisualStory } from "@/components/interactive-beauty-visuals";
 import { getStorefrontProducts } from "@/features/hair-assessment/product-repository";
+import { toStorefrontHairProduct } from "@/features/hair-products/storefront-mapper";
 import { STORE_DEPARTMENTS } from "@/features/storefront/departments";
 
 export default function Home() {
@@ -101,7 +102,7 @@ export default function Home() {
               {
                 number: "۰۱",
                 title: "نیازت را می‌شناسیم",
-                text: "نوع مو، پوست سر، دغدغه اصلی و ترجیح‌هایت را در شش سؤال کوتاه می‌پرسیم.",
+                text: "دستیار هوشمند با سؤال‌های تطبیقی، ویژگی مو، پوست سر، دغدغه‌ها و محدودیت‌های مهم را کشف می‌کند.",
               },
               {
                 number: "۰۲",
@@ -160,10 +161,7 @@ export default function Home() {
 async function StorefrontProductGrid() {
   await connection();
   const storedProducts = await getStorefrontProducts(4);
-  const products = storedProducts.map((product) => ({
-    ...product,
-    price: Number(product.price),
-  }));
+  const products = storedProducts.map(toStorefrontHairProduct);
 
   if (products.length === 0) {
     return (

@@ -109,6 +109,32 @@ export function WalletIcon(props: IconProps) {
   );
 }
 
+export function ShoppingBagIcon(props: IconProps) {
+  return (
+    <svg {...defaults} {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M5.5 8.5h13l1 12h-15l1-12Z"
+      />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9 9V6.5a3 3 0 0 1 6 0V9"
+      />
+    </svg>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <svg {...defaults} {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M9 7V4h6v3m3 0-.7 13H6.7L6 7" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10 11v5m4-5v5" />
+    </svg>
+  );
+}
+
 export function QuoteIcon(props: IconProps) {
   return (
     <svg {...defaults} {...props}>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getStorefrontProductsByCategory } from "@/features/hair-assessment/product-repository";
 import { HAIR_PRODUCT_CATEGORIES } from "@/features/hair-products/categories";
+import { toStorefrontHairProduct } from "@/features/hair-products/storefront-mapper";
 import { HairProductList } from "../product-list";
 
 type PageProps = {
@@ -30,31 +31,13 @@ export default async function HairProductCategoryPage({ params }: PageProps) {
     notFound();
   }
 
-  const products = await getStorefrontProductsByCategory();
+  const products = await getStorefrontProductsByCategory(categorySlug);
 
   return (
     <HairProductList
       key={categorySlug}
       activeCategory={categorySlug}
-      products={products.map((product) => ({
-        id: product.id,
-        name: product.name,
-        shortDescription: product.shortDescription,
-        price: Number(product.price),
-        suitableHairTypes: product.suitableHairTypes,
-        suitableScalpTypes: product.suitableScalpTypes,
-        supportedConcerns: product.supportedConcerns,
-        isColorSafe: product.isColorSafe,
-        hasStrongFragrance: product.hasStrongFragrance,
-        category: {
-          name: product.category.name,
-          slug: product.category.slug,
-        },
-        brand: {
-          name: product.brand.name,
-          slug: product.brand.slug,
-        },
-      }))}
+      products={products.map(toStorefrontHairProduct)}
     />
   );
 }

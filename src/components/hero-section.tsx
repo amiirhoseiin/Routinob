@@ -6,7 +6,7 @@ import { AssessmentPreviewCard } from "./assessment-preview-card";
 const ASSESSMENT_ROUTE = "/hair-assessment";
 
 const trustIndicators = [
-  "فقط چندتا سوالِ ساده",
+  "گفت‌وگوی تطبیقی و کوتاه",
   "بدون نیاز به ثبت‌نام اولیه",
   "پیشنهادهای کاملاً با دلیل و منطق",
 ] as const;
@@ -37,8 +37,8 @@ export function HeroSection() {
             </h1>
 
             <p className="mt-5 max-w-xl text-sm leading-8 text-[var(--muted)] sm:text-base sm:leading-9">
-              به چند سؤال کوتاه جواب بده تا محصولات مناسب با نوع مو، وضعیت پوست
-              سر، دغدغه‌ها، بودجه و ترجیحاتت رتبه‌بندی شوند.
+              با دستیار هوشمند گفت‌وگو کن تا نوع مو، وضعیت پوست سر، دغدغه‌ها،
+              محدودیت‌های ایمنی، بودجه و ترجیحاتت مرحله‌به‌مرحله کشف شوند.
             </p>
 
             <div className="mt-7 flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">

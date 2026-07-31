@@ -21,6 +21,10 @@ import {
   filterHairProducts,
   type StorefrontHairProduct,
 } from "@/features/hair-products/product-filters";
+import {
+  PRODUCT_CLAIMS,
+  type ProductClaim,
+} from "@/features/hair-products/catalog-types";
 import { HAIR_RECOMMENDATION_INVITATION } from "@/features/storefront/departments";
 
 type FilterOption<T extends string> = {
@@ -47,6 +51,17 @@ const concernLabels: Record<PrimaryConcern, string> = {
   DANDRUFF: "شوره",
   HAIR_LOSS: "ریزش مو",
   DAMAGE: "آسیب و شکنندگی",
+};
+
+const claimLabels: Record<ProductClaim, string> = {
+  SULFATE_FREE: "فاقد سولفات",
+  PARABEN_FREE: "فاقد پارابن",
+  SILICONE_FREE: "فاقد سیلیکون",
+  SALT_FREE: "فاقد نمک",
+  FRAGRANCE_FREE: "فاقد اسانس",
+  LEAVE_IN: "بدون آبکشی",
+  HEAT_PROTECTION: "محافظ حرارت",
+  KERATIN_SAFE: "مناسب موی کراتینه",
 };
 
 const numberFormatter = new Intl.NumberFormat("fa-IR");
@@ -105,12 +120,19 @@ export function HairProductList({
   const [selectedHairTypes, setSelectedHairTypes] = useState<HairType[]>([]);
   const [selectedScalpTypes, setSelectedScalpTypes] = useState<ScalpType[]>([]);
   const [selectedConcerns, setSelectedConcerns] = useState<PrimaryConcern[]>([]);
+  const [selectedClaims, setSelectedClaims] = useState<ProductClaim[]>([]);
+  const [query, setQuery] = useState("");
   const [minimumPrice, setMinimumPrice] = useState(catalogMinimumPrice);
   const [maximumPrice, setMaximumPrice] = useState(catalogMaximumPrice);
   const [colorSafeOnly, setColorSafeOnly] = useState(false);
   const [withoutStrongFragrance, setWithoutStrongFragrance] = useState(false);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [sortOrder, setSortOrder] = useState<
+    "catalog" | "price-ascending" | "price-descending"
+  >("catalog");
 
-  const filteredProducts = filterHairProducts(products, {
+  const matchedProducts = filterHairProducts(products, {
+    query,
     categorySlugs: selectedCategories,
     brandSlugs: selectedBrands,
     hairTypes: selectedHairTypes,
@@ -120,6 +142,13 @@ export function HairProductList({
     maximumPrice,
     colorSafeOnly,
     withoutStrongFragrance,
+    claims: selectedClaims,
+    availableOnly,
+  });
+  const filteredProducts = [...matchedProducts].sort((first, second) => {
+    if (sortOrder === "price-ascending") return first.price - second.price;
+    if (sortOrder === "price-descending") return second.price - first.price;
+    return 0;
   });
 
   const selectedCategoryName =
@@ -135,8 +164,11 @@ export function HairProductList({
     selectedHairTypes.length +
     selectedScalpTypes.length +
     selectedConcerns.length +
+    selectedClaims.length +
+    Number(query.trim().length > 0) +
     Number(colorSafeOnly) +
     Number(withoutStrongFragrance) +
+    Number(availableOnly) +
     Number(
       minimumPrice !== catalogMinimumPrice ||
         maximumPrice !== catalogMaximumPrice,
@@ -148,10 +180,13 @@ export function HairProductList({
     setSelectedHairTypes([]);
     setSelectedScalpTypes([]);
     setSelectedConcerns([]);
+    setSelectedClaims([]);
+    setQuery("");
     setMinimumPrice(catalogMinimumPrice);
     setMaximumPrice(catalogMaximumPrice);
     setColorSafeOnly(false);
     setWithoutStrongFragrance(false);
+    setAvailableOnly(false);
   }
 
   return (
@@ -364,6 +399,12 @@ export function HairProductList({
             <FilterSection title="ویژگی‌های محصول" defaultOpen>
               <div className="space-y-1">
                 <BooleanFilter
+                  id="available-only"
+                  label="فقط محصولات موجود"
+                  checked={availableOnly}
+                  onChange={setAvailableOnly}
+                />
+                <BooleanFilter
                   id="color-safe-only"
                   label="فقط مناسب موی رنگ‌شده"
                   checked={colorSafeOnly}
@@ -376,10 +417,62 @@ export function HairProductList({
                   onChange={setWithoutStrongFragrance}
                 />
               </div>
+              <div className="mt-3 border-t border-[var(--border-soft)] pt-3">
+                <CheckboxFilter
+                  name="claim"
+                  options={PRODUCT_CLAIMS.map((claim) => ({
+                    value: claim,
+                    label: claimLabels[claim],
+                    count: products.filter((product) =>
+                      product.claims.includes(claim),
+                    ).length,
+                  }))}
+                  selectedValues={selectedClaims}
+                  onToggle={(value) =>
+                    setSelectedClaims((current) =>
+                      toggleValue(current, value),
+                    )
+                  }
+                />
+              </div>
             </FilterSection>
           </aside>
 
           <div className="min-w-0">
+            <div className="mb-6 grid gap-3 rounded-[1.4rem] border border-[var(--border)] bg-white p-4 shadow-[0_10px_30px_rgba(55,37,43,0.04)] sm:grid-cols-[minmax(0,1fr)_12rem]">
+              <label htmlFor="catalog-search" className="block">
+                <span className="sr-only">جست‌وجو در محصولات مو</span>
+                <input
+                  id="catalog-search"
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="نام محصول، برند، دغدغه یا ترکیب؛ مثلاً ضد شوره بدون سولفات"
+                  className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 text-sm text-[var(--ink)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--brand-500)] focus:ring-2 focus:ring-[var(--brand-100)]"
+                  dir="auto"
+                />
+              </label>
+              <label htmlFor="catalog-sort" className="block">
+                <span className="sr-only">مرتب‌سازی محصولات</span>
+                <select
+                  id="catalog-sort"
+                  value={sortOrder}
+                  onChange={(event) =>
+                    setSortOrder(
+                      event.target.value as
+                        | "catalog"
+                        | "price-ascending"
+                        | "price-descending",
+                    )
+                  }
+                  className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-white px-3 text-xs font-bold text-[var(--ink)] outline-none focus:border-[var(--brand-500)]"
+                >
+                  <option value="catalog">ترتیب کاتالوگ</option>
+                  <option value="price-ascending">کمترین قیمت</option>
+                  <option value="price-descending">بیشترین قیمت</option>
+                </select>
+              </label>
+            </div>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
               <div aria-live="polite">
                 <p className="text-sm font-black text-[var(--ink)]">

@@ -1,11 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getCurrentUser, type CurrentUser } from "@/features/auth/session";
-import { ArrowLeftIcon, ShieldCheckIcon, UserIcon } from "./icons";
+import { getCartQuantityForUser } from "@/features/cart/repository";
+import {
+  ArrowLeftIcon,
+  ShieldCheckIcon,
+  ShoppingBagIcon,
+  UserIcon,
+} from "./icons";
 import { SiteMenu } from "./site-menu";
 
 export async function SiteHeader() {
   const user = await getCurrentUser();
+  const cartQuantity = user ? await getCartQuantityForUser(user.id) : 0;
 
   return (
     <header className="sticky top-0 z-50 border-b border-[rgba(74,105,99,0.14)] bg-[rgba(255,250,245,0.9)] shadow-[0_10px_35px_rgba(35,49,47,0.05)] backdrop-blur-xl">
@@ -37,6 +44,23 @@ export async function SiteHeader() {
         </p>
 
         <HeaderAccountLink user={user} />
+
+        <Link
+          href="/cart"
+          aria-label={`سبد خرید، ${cartQuantity} محصول`}
+          title="سبد خرید من"
+          className="relative hidden min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-[var(--border)] bg-white/85 px-3 text-[var(--brand-800)] shadow-[0_8px_24px_rgba(35,49,47,0.06)] transition duration-200 hover:-translate-y-px hover:border-[var(--brand-300)] hover:bg-white sm:inline-flex"
+        >
+          <ShoppingBagIcon className="size-[1.15rem]" />
+          <span className="hidden text-[0.68rem] font-black lg:inline">
+            سبد خرید
+          </span>
+          {cartQuantity > 0 && (
+            <span className="absolute -left-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-[var(--blush-400)] px-1 text-[0.58rem] font-black text-[var(--brand-950)] ring-2 ring-white">
+              {new Intl.NumberFormat("fa-IR").format(cartQuantity)}
+            </span>
+          )}
+        </Link>
 
         <Link
           href="/hair-assessment"

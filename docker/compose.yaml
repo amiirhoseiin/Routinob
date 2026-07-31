@@ -26,5 +26,32 @@ services:
 
     restart: unless-stopped
 
+  hair-assessment-ai:
+    build:
+      context: ../services/hair-assessment-ai
+      dockerfile: Dockerfile
+
+    environment:
+      HAIR_AI_SERVICE_TOKEN: ${HAIR_AI_SERVICE_TOKEN}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_HAIR_ASSESSMENT_MODEL: ${OPENAI_HAIR_ASSESSMENT_MODEL:-gpt-5.6-terra}
+
+    ports:
+      - "${HAIR_AI_PORT:-8001}:8000"
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+
 volumes:
   routinob_postgres_data:

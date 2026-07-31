@@ -24,7 +24,9 @@ type ChoiceStep = {
     | "hairType"
     | "scalpType"
     | "primaryConcern"
+    | "hasSafetyWarning"
     | "isColorTreated"
+    | "requiresIngredientReview"
     | "fragrancePreference";
   eyebrow: string;
   legend: string;
@@ -102,7 +104,8 @@ const steps: (ChoiceStep | BudgetStep)[] = [
     name: "primaryConcern",
     eyebrow: "اولویت مراقبتی",
     legend: "مهم‌ترین دغدغه فعلی موهای شما چیست؟",
-    hint: "اگر چند دغدغه دارید، موردی را انتخاب کنید که حل آن برایتان مهم‌تر است.",
+    hint:
+      "اگر چند دغدغه دارید، مورد مهم‌تر را انتخاب کنید. برای ریزش، تعیین الگو در گفت‌وگوی تطبیقی پیش از پیشنهاد محصول الزامی است.",
     options: [
       {
         value: "FRIZZ",
@@ -133,6 +136,26 @@ const steps: (ChoiceStep | BudgetStep)[] = [
   },
   {
     type: "choice",
+    name: "hasSafetyWarning",
+    eyebrow: "بررسی ایمنی",
+    legend: "آیا اکنون یکی از این نشانه‌ها را دارید؟",
+    hint:
+      "ریزش ناگهانی یا تکه‌ای، درد یا سوزش قابل‌توجه، زخم، خون‌ریزی، ترشح، واکنش شدید به محصول یا بدترشدن سریع علائم.",
+    options: [
+      {
+        value: "false",
+        label: "خیر، هیچ‌کدام",
+        description: "هیچ‌یک از نشانه‌های هشدار بالا را ندارم",
+      },
+      {
+        value: "true",
+        label: "بله، یک یا چند مورد",
+        description: "پیشنهاد محصول متوقف و بررسی تخصصی توصیه شود",
+      },
+    ],
+  },
+  {
+    type: "choice",
     name: "isColorTreated",
     eyebrow: "سابقه مو",
     legend: "موهای شما رنگ یا دکلره شده است؟",
@@ -147,6 +170,27 @@ const steps: (ChoiceStep | BudgetStep)[] = [
         value: "false",
         label: "خیر، موی طبیعی دارم",
         description: "محدودیت مخصوص موی رنگ‌شده ندارم",
+      },
+    ],
+  },
+  {
+    type: "choice",
+    name: "requiresIngredientReview",
+    eyebrow: "محدودیت‌های کم‌شیوع",
+    legend: "آیا بررسی دقیق ترکیبات برای شما ضروری است؟",
+    hint:
+      "در صورت سابقه واکنش شناخته‌شده به ترکیبات، بارداری یا شیردهی، یا سن کمتر از ۱۲ سال گزینه بله را انتخاب کنید.",
+    options: [
+      {
+        value: "false",
+        label: "خیر",
+        description: "هیچ‌یک از این شرایط را ندارم",
+      },
+      {
+        value: "true",
+        label: "بله",
+        description:
+          "پیشنهادها با هشدار نمایش داده شوند و ترکیبات پیش از خرید بررسی شود",
       },
     ],
   },
@@ -410,7 +454,7 @@ export function AssessmentForm({
                   <div className="relative">
                     <input
                       required
-                      min="1"
+                      min="1000"
                       max="1000000000"
                       step="1000"
                       type="number"

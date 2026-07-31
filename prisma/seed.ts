@@ -1,5 +1,10 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import {
+  catalogBrands,
+  catalogCategories,
+  catalogProducts,
+} from "./catalog-data.ts";
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -11,181 +16,48 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
 });
 
-const brands = [
-  { slug: "fulica", name: "فولیکا", country: "ایران" },
-  { slug: "cinere", name: "سینره", country: "ایران" },
-  { slug: "dermalift", name: "درمالیفت", country: "ایران" },
-  { slug: "prime", name: "پرایم", country: "ایران" },
-  { slug: "lador", name: "لادور", country: "کره جنوبی" },
-] as const;
-
-const categories = [
-  { slug: "shampoo", name: "شامپو" },
-  { slug: "conditioner", name: "نرم‌کننده" },
-  { slug: "hair-mask", name: "ماسک مو" },
-  { slug: "hair-serum", name: "سرم مو" },
-  { slug: "scalp-tonic", name: "تونیک پوست سر" },
-] as const;
-
-const products = [
-  {
-    slug: "fulica-anti-dandruff-oily",
-    name: "شامپو ضد شوره پوست سر چرب",
-    brandSlug: "fulica",
-    categorySlug: "shampoo",
-    price: 285_000,
-    suitableHairTypes: ["STRAIGHT", "WAVY", "CURLY"],
-    suitableScalpTypes: ["OILY"],
-    supportedConcerns: ["DANDRUFF"],
-    isColorSafe: false,
-    hasStrongFragrance: false,
-    shortDescription: "شامپوی روزانه برای کنترل شوره و چربی پوست سر",
-  },
-  {
-    slug: "dermalift-vita-dry",
-    name: "شامپو ویتا درای",
-    brandSlug: "dermalift",
-    categorySlug: "shampoo",
-    price: 310_000,
-    suitableHairTypes: ["STRAIGHT", "WAVY", "CURLY"],
-    suitableScalpTypes: ["DRY", "NORMAL"],
-    supportedConcerns: ["DRYNESS", "DAMAGE"],
-    isColorSafe: true,
-    hasStrongFragrance: false,
-    shortDescription: "شوینده ملایم و رطوبت‌رسان برای مو و پوست سر خشک",
-  },
-  {
-    slug: "cinere-anti-frizz-conditioner",
-    name: "نرم‌کننده ضد وز",
-    brandSlug: "cinere",
-    categorySlug: "conditioner",
-    price: 245_000,
-    suitableHairTypes: ["WAVY", "CURLY"],
-    suitableScalpTypes: ["DRY", "NORMAL"],
-    supportedConcerns: ["FRIZZ", "DRYNESS"],
-    isColorSafe: true,
-    hasStrongFragrance: false,
-    shortDescription: "نرم‌کننده سبک برای کاهش وز موهای موج‌دار و فر",
-  },
-  {
-    slug: "prime-kera-moist-mask",
-    name: "ماسک مو کرا مویست",
-    brandSlug: "prime",
-    categorySlug: "hair-mask",
-    price: 465_000,
-    suitableHairTypes: ["STRAIGHT", "WAVY", "CURLY"],
-    suitableScalpTypes: ["DRY", "NORMAL"],
-    supportedConcerns: ["DAMAGE", "DRYNESS", "FRIZZ"],
-    isColorSafe: true,
-    hasStrongFragrance: true,
-    shortDescription: "ماسک مغذی برای موهای خشک، رنگ‌شده و آسیب‌دیده",
-  },
-  {
-    slug: "lador-damage-protein-mask",
-    name: "ماسک پروتئینه ترمیم‌کننده",
-    brandSlug: "lador",
-    categorySlug: "hair-mask",
-    price: 790_000,
-    suitableHairTypes: ["STRAIGHT", "WAVY", "CURLY"],
-    suitableScalpTypes: ["DRY", "NORMAL", "OILY"],
-    supportedConcerns: ["DAMAGE", "FRIZZ"],
-    isColorSafe: true,
-    hasStrongFragrance: false,
-    shortDescription: "مراقبت پروتئینی برای ساقه‌های شکننده و آسیب‌دیده",
-  },
-  {
-    slug: "cinere-hair-loss-tonic",
-    name: "تونیک تقویت‌کننده مو",
-    brandSlug: "cinere",
-    categorySlug: "scalp-tonic",
-    price: 520_000,
-    suitableHairTypes: ["STRAIGHT", "WAVY", "CURLY"],
-    suitableScalpTypes: ["DRY", "NORMAL", "OILY"],
-    supportedConcerns: ["HAIR_LOSS"],
-    isColorSafe: true,
-    hasStrongFragrance: false,
-    shortDescription: "تونیک مراقبتی برای کمک به تقویت ریشه مو",
-  },
-  {
-    slug: "dermalift-sebolift-shampoo",
-    name: "شامپو سبولیفت",
-    brandSlug: "dermalift",
-    categorySlug: "shampoo",
-    price: 335_000,
-    suitableHairTypes: ["STRAIGHT", "WAVY"],
-    suitableScalpTypes: ["OILY"],
-    supportedConcerns: ["DANDRUFF", "HAIR_LOSS"],
-    isColorSafe: null,
-    hasStrongFragrance: false,
-    shortDescription: "شامپو متعادل‌کننده چربی و مراقبت از پوست سر",
-  },
-  {
-    slug: "fulica-curly-hair-mask",
-    name: "ماسک مو مخصوص موهای فر",
-    brandSlug: "fulica",
-    categorySlug: "hair-mask",
-    price: 390_000,
-    suitableHairTypes: ["CURLY"],
-    suitableScalpTypes: ["DRY", "NORMAL"],
-    supportedConcerns: ["FRIZZ", "DRYNESS", "DAMAGE"],
-    isColorSafe: true,
-    hasStrongFragrance: false,
-    shortDescription: "ماسک آبرسان برای تعریف بهتر فر و کاهش خشکی",
-  },
-  {
-    slug: "prime-crystal-hair-serum",
-    name: "سرم کریستال مو",
-    brandSlug: "prime",
-    categorySlug: "hair-serum",
-    price: 360_000,
-    suitableHairTypes: ["STRAIGHT", "WAVY"],
-    suitableScalpTypes: ["DRY", "NORMAL", "OILY"],
-    supportedConcerns: ["FRIZZ", "DAMAGE"],
-    isColorSafe: false,
-    hasStrongFragrance: true,
-    shortDescription: "سرم براق‌کننده برای کاهش ظاهر وز ساقه مو",
-  },
-  {
-    slug: "lador-moisture-conditioner",
-    name: "نرم‌کننده رطوبت‌رسان",
-    brandSlug: "lador",
-    categorySlug: "conditioner",
-    price: 610_000,
-    suitableHairTypes: ["WAVY", "CURLY"],
-    suitableScalpTypes: ["DRY", "NORMAL"],
-    supportedConcerns: ["DRYNESS", "FRIZZ"],
-    isColorSafe: true,
-    hasStrongFragrance: false,
-    shortDescription: "نرم‌کننده رطوبت‌رسان برای ساقه خشک و مستعد وز",
-  },
-] as const;
-
 async function main() {
-  for (const brand of brands) {
+  for (const brand of catalogBrands) {
     await prisma.brand.upsert({
       where: { slug: brand.slug },
-      update: brand,
-      create: brand,
+      update: { ...brand, isActive: true },
+      create: { ...brand, isActive: true },
     });
   }
 
-  for (const category of categories) {
+  for (const category of catalogCategories) {
     await prisma.productCategory.upsert({
       where: { slug: category.slug },
-      update: category,
-      create: category,
+      update: { ...category, isActive: true },
+      create: { ...category, isActive: true },
     });
   }
 
-  const storedBrands = await prisma.brand.findMany();
-  const storedCategories = await prisma.productCategory.findMany();
+  const [storedBrands, storedCategories] = await Promise.all([
+    prisma.brand.findMany({
+      where: { slug: { in: catalogBrands.map((brand) => brand.slug) } },
+      select: { id: true, slug: true },
+    }),
+    prisma.productCategory.findMany({
+      where: {
+        slug: { in: catalogCategories.map((category) => category.slug) },
+      },
+      select: { id: true, slug: true },
+    }),
+  ]);
   const brandIds = new Map(storedBrands.map((brand) => [brand.slug, brand.id]));
   const categoryIds = new Map(
     storedCategories.map((category) => [category.slug, category.id]),
   );
 
-  for (const product of products) {
-    const { brandSlug, categorySlug, ...data } = product;
+  for (const product of catalogProducts) {
+    const {
+      brandSlug,
+      categorySlug,
+      priceSourceName,
+      image,
+      ...catalogData
+    } = product;
     const brandId = brandIds.get(brandSlug);
     const categoryId = categoryIds.get(categorySlug);
 
@@ -193,23 +65,126 @@ async function main() {
       throw new Error(`Missing seed relation for ${product.slug}.`);
     }
 
+    const priceCheckedAt = new Date(catalogData.priceCheckedAt);
+    const dataVerifiedAt = new Date(catalogData.dataVerifiedAt);
+    const expiresAt = new Date(priceCheckedAt);
+    expiresAt.setUTCDate(expiresAt.getUTCDate() + 7);
+
     const productData = {
-      ...data,
-      suitableHairTypes: [...data.suitableHairTypes],
-      suitableScalpTypes: [...data.suitableScalpTypes],
-      supportedConcerns: [...data.supportedConcerns],
+      ...catalogData,
+      priceCheckedAt,
+      dataVerifiedAt,
+      currency: "TOMAN" as const,
+      isActive: true,
+      suitableHairTypes: [...catalogData.suitableHairTypes],
+      suitableScalpTypes: [...catalogData.suitableScalpTypes],
+      supportedConcerns: [...catalogData.supportedConcerns],
+      aliases: [...catalogData.aliases],
+      keyIngredients: [...catalogData.keyIngredients],
+      benefits: [...catalogData.benefits],
+      claims: [...catalogData.claims],
       brandId,
       categoryId,
     };
 
-    await prisma.product.upsert({
+    const storedProduct = await prisma.product.upsert({
       where: { slug: product.slug },
       update: productData,
       create: productData,
+      select: { id: true },
+    });
+
+    await prisma.productImage.deleteMany({
+      where: {
+        productId: storedProduct.id,
+        url: { not: image.url },
+        sourceName: { in: ["فروشگاه پوست‌من", "فروشگاه داروچه"] },
+      },
+    });
+    await prisma.productImage.updateMany({
+      where: {
+        productId: storedProduct.id,
+        url: { not: image.url },
+        isPrimary: true,
+      },
+      data: { isPrimary: false },
+    });
+    await prisma.productImage.upsert({
+      where: {
+        productId_url: {
+          productId: storedProduct.id,
+          url: image.url,
+        },
+      },
+      update: {
+        ...image,
+        position: 0,
+        isPrimary: true,
+      },
+      create: {
+        ...image,
+        position: 0,
+        isPrimary: true,
+        productId: storedProduct.id,
+      },
+    });
+
+    await prisma.productPriceSnapshot.upsert({
+      where: {
+        productId_sourceName_observedAt: {
+          productId: storedProduct.id,
+          sourceName: priceSourceName,
+          observedAt: priceCheckedAt,
+        },
+      },
+      update: {
+        price: product.price,
+        marketPriceMin: product.marketPriceMin,
+        marketPriceMax: product.marketPriceMax,
+        currency: "TOMAN",
+        availability: product.availability,
+        sourceUrl: product.priceSourceUrl,
+        expiresAt,
+      },
+      create: {
+        productId: storedProduct.id,
+        price: product.price,
+        marketPriceMin: product.marketPriceMin,
+        marketPriceMax: product.marketPriceMax,
+        currency: "TOMAN",
+        availability: product.availability,
+        sourceName: priceSourceName,
+        sourceUrl: product.priceSourceUrl,
+        observedAt: priceCheckedAt,
+        expiresAt,
+      },
     });
   }
 
-  console.log(`Seeded ${products.length} hair-care products.`);
+  await prisma.product.updateMany({
+    where: {
+      slug: { notIn: catalogProducts.map((product) => product.slug) },
+      isActive: true,
+    },
+    data: {
+      isActive: false,
+      availability: "UNKNOWN",
+    },
+  });
+
+  const [activeProducts, imageCount, snapshotCount] = await Promise.all([
+    prisma.product.count({ where: { isActive: true } }),
+    prisma.productImage.count({
+      where: { product: { isActive: true }, isPrimary: true },
+    }),
+    prisma.productPriceSnapshot.count({
+      where: { product: { isActive: true } },
+    }),
+  ]);
+
+  console.log(
+    `Seeded ${activeProducts} active hair-care products, ${imageCount} primary images, and ${snapshotCount} price snapshots.`,
+  );
 }
 
 main()

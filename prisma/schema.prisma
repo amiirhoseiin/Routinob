@@ -14,8 +14,10 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  sessions     UserSession[]
-  careProfiles CareProfile[]
+  sessions               UserSession[]
+  careProfiles           CareProfile[]
+  hairAssessmentSessions HairAssessmentSession[]
+  cart                   Cart?
 }
 
 model UserSession {
@@ -49,8 +51,10 @@ model CareProfile {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  hairProfile HairProfile?
-  assessments HairAssessment[]
+  hairProfile            HairProfile?
+  assessments            HairAssessment[]
+  hairAssessmentSessions HairAssessmentSession[]
+  hairRoutines           HairRoutine[]
 
   @@unique([userId, type, name])
   @@index([userId, createdAt])
@@ -58,20 +62,31 @@ model CareProfile {
 }
 
 model HairProfile {
-  id                  String               @id @default(cuid())
-  hairType            HairType?
-  scalpType           ScalpType?
-  primaryConcern      PrimaryConcern?
-  isColorTreated      Boolean?
-  fragrancePreference FragrancePreference?
-  budgetMaximum       Decimal?             @db.Decimal(12, 0)
-  derivedNeeds        HairCareNeed[]
-  derivedRequirements ProductRequirement[]
-  derivedRestrictions ProductRestriction[]
-  experienceNotes     String?
-  lastAssessedAt      DateTime?
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  id                         String                 @id @default(cuid())
+  hairType                   HairType?
+  scalpType                  ScalpType?
+  primaryConcern             PrimaryConcern?
+  isColorTreated             Boolean?
+  fragrancePreference        FragrancePreference?
+  budgetMaximum              Decimal?               @db.Decimal(12, 0)
+  assessmentVersion          Int                    @default(1)
+  secondaryConcerns          PrimaryConcern[]       @default([])
+  isBleached                 Boolean?
+  heatStylingFrequency       HeatStylingFrequency?
+  scalpSymptoms              ScalpSymptom[]         @default([])
+  hairLossPattern            HairLossPattern?
+  specialConsiderations      SpecialConsideration[] @default([])
+  safetySignals              HairSafetySignal[]     @default([])
+  requiresProfessionalReview Boolean                @default(false)
+  professionalReviewReason   String?
+  requiresIngredientReview   Boolean                @default(false)
+  derivedNeeds               HairCareNeed[]
+  derivedRequirements        ProductRequirement[]
+  derivedRestrictions        ProductRestriction[]
+  experienceNotes            String?
+  lastAssessedAt             DateTime?
+  createdAt                  DateTime               @default(now())
+  updatedAt                  DateTime               @updatedAt
 
   careProfileId String      @unique
   careProfile   CareProfile @relation(fields: [careProfileId], references: [id], onDelete: Cascade)
@@ -102,6 +117,54 @@ enum FragrancePreference {
   AVOID_STRONG_FRAGRANCE
 }
 
+enum HeatStylingFrequency {
+  RARELY_OR_NEVER
+  ONE_TO_TWO_WEEKLY
+  THREE_PLUS_WEEKLY
+}
+
+enum ScalpSymptom {
+  ITCHING
+  FLAKING
+  REDNESS_OR_BURNING
+  TENDERNESS_OR_PAIN
+  OPEN_SORE_OR_BLEEDING
+  PUS_OR_INFECTION
+}
+
+enum HairLossPattern {
+  GRADUAL_DIFFUSE
+  SUDDEN_DIFFUSE
+  PATCHY
+  BREAKAGE
+  POSTPARTUM
+  UNSURE
+}
+
+enum SpecialConsideration {
+  KNOWN_INGREDIENT_REACTION
+  DIAGNOSED_SCALP_CONDITION
+  PREGNANT_OR_BREASTFEEDING
+  UNDER_12
+  RECENT_SCALP_PROCEDURE
+  CHEMICAL_STRAIGHTENING_OR_PERM
+  EXTENSIONS_OR_PROTECTIVE_STYLE
+  FREQUENT_SWIMMING
+}
+
+enum HairSafetySignal {
+  SUDDEN_OR_SEVERE_HAIR_LOSS
+  PATCHY_HAIR_LOSS
+  OPEN_SORE_OR_BLEEDING
+  PUS_OR_INFECTION
+  INTENSE_PAIN_OR_BURNING
+  RAPIDLY_WORSENING
+  SERIOUS_PRODUCT_REACTION
+  DIAGNOSED_SCALP_CONDITION
+  RECENT_SCALP_PROCEDURE
+  OTHER_WARNING_SIGN
+}
+
 enum HairCareNeed {
   ANTI_FRIZZ
   MOISTURIZING
@@ -121,24 +184,108 @@ enum ProductRestriction {
 }
 
 model HairAssessment {
-  id                  String               @id @default(cuid())
-  hairType            HairType
-  scalpType           ScalpType
-  primaryConcern      PrimaryConcern
-  isColorTreated      Boolean
-  fragrancePreference FragrancePreference
-  budgetMaximum       Decimal              @db.Decimal(12, 0)
-  derivedNeeds        HairCareNeed[]
-  derivedRequirements ProductRequirement[]
-  derivedRestrictions ProductRestriction[]
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  id                         String                 @id @default(cuid())
+  hairType                   HairType
+  scalpType                  ScalpType
+  primaryConcern             PrimaryConcern
+  isColorTreated             Boolean
+  fragrancePreference        FragrancePreference
+  budgetMaximum              Decimal                @db.Decimal(12, 0)
+  assessmentVersion          Int                    @default(1)
+  secondaryConcerns          PrimaryConcern[]       @default([])
+  isBleached                 Boolean?
+  heatStylingFrequency       HeatStylingFrequency?
+  scalpSymptoms              ScalpSymptom[]         @default([])
+  hairLossPattern            HairLossPattern?
+  specialConsiderations      SpecialConsideration[] @default([])
+  safetySignals              HairSafetySignal[]     @default([])
+  requiresProfessionalReview Boolean                @default(false)
+  professionalReviewReason   String?
+  requiresIngredientReview   Boolean                @default(false)
+  derivedNeeds               HairCareNeed[]
+  derivedRequirements        ProductRequirement[]
+  derivedRestrictions        ProductRestriction[]
+  source                     HairAssessmentSource   @default(QUESTIONNAIRE)
+  confirmedAt                DateTime?
+  createdAt                  DateTime               @default(now())
+  updatedAt                  DateTime               @updatedAt
+
+  careProfileId String?
+  careProfile   CareProfile? @relation(fields: [careProfileId], references: [id], onDelete: Cascade)
+
+  agentSessionId String?                @unique
+  agentSession   HairAssessmentSession? @relation("CompletedAgentAssessment", fields: [agentSessionId], references: [id], onDelete: SetNull)
+  routine        HairRoutine?
+
+  @@index([createdAt])
+  @@index([careProfileId, createdAt])
+}
+
+enum HairAssessmentSource {
+  QUESTIONNAIRE
+  CONVERSATIONAL_AI
+}
+
+enum HairAssessmentSessionStatus {
+  IN_PROGRESS
+  READY
+  COMPLETED
+  ABANDONED
+}
+
+enum HairAssessmentTurnStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model HairAssessmentSession {
+  id                String                      @id @default(cuid())
+  status            HairAssessmentSessionStatus @default(IN_PROGRESS)
+  accessTokenHash   String
+  openingMessage    String
+  draft             Json
+  promptVersion     String
+  schemaVersion     String
+  model             String?
+  lastInputHash     String?
+  newProfileName    String?
+  relationshipLabel String?
+  completedAt       DateTime?
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   careProfileId String?
   careProfile   CareProfile? @relation(fields: [careProfileId], references: [id], onDelete: SetNull)
 
-  @@index([createdAt])
-  @@index([careProfileId, createdAt])
+  turns      HairAssessmentTurn[]
+  assessment HairAssessment?      @relation("CompletedAgentAssessment")
+
+  @@index([userId, status, updatedAt])
+  @@index([careProfileId, status, updatedAt])
+}
+
+model HairAssessmentTurn {
+  id                 String                   @id @default(cuid())
+  status             HairAssessmentTurnStatus @default(PENDING)
+  idempotencyKey     String                   @unique
+  userMessage        String
+  assistantMessage   String?
+  extraction         Json?
+  inputHash          String
+  model              String?
+  providerResponseId String?
+  errorCode          String?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  sessionId String
+  session   HairAssessmentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
 }
 
 model Brand {
@@ -177,20 +324,43 @@ model ProductCategory {
 }
 
 model Product {
-  id                 String           @id @default(cuid())
-  name               String
-  slug               String           @unique
-  shortDescription   String?
-  description        String?
-  usageInstructions  String?
-  warnings           String?
-  isActive           Boolean          @default(true)
-  price              Decimal          @db.Decimal(12, 0)
-  suitableHairTypes  HairType[]
-  suitableScalpTypes ScalpType[]
-  supportedConcerns  PrimaryConcern[]
-  isColorSafe        Boolean?
-  hasStrongFragrance Boolean          @default(false)
+  id                         String                 @id @default(cuid())
+  name                       String
+  englishName                String?
+  aliases                    String[]               @default([])
+  slug                       String                 @unique
+  shortDescription           String?
+  description                String?
+  usageInstructions          String?
+  warnings                   String?
+  isActive                   Boolean                @default(true)
+  price                      Decimal                @db.Decimal(12, 0)
+  currency                   ProductCurrency        @default(TOMAN)
+  marketPriceMin             Decimal?               @db.Decimal(12, 0)
+  marketPriceMax             Decimal?               @db.Decimal(12, 0)
+  priceConfidence            CatalogDataConfidence  @default(ESTIMATED)
+  priceCheckedAt             DateTime?
+  priceSourceUrl             String?
+  purchaseUrl                String?
+  sourceUrl                  String?
+  dataVerifiedAt             DateTime?
+  sizeValue                  Decimal?               @db.Decimal(8, 2)
+  sizeUnit                   ProductSizeUnit?
+  form                       ProductForm?
+  keyIngredients             String[]               @default([])
+  fullIngredients            String?
+  benefits                   String[]               @default([])
+  claims                     ProductClaim[]         @default([])
+  minimumAge                 Int?
+  availability               ProductAvailability    @default(UNKNOWN)
+  requiresProfessionalReview Boolean                @default(false)
+  professionalReviewNote     String?
+  suitableHairTypes          HairType[]
+  suitableScalpTypes         ScalpType[]
+  supportedConcerns          PrimaryConcern[]
+  isColorSafe                Boolean?
+  hasStrongFragrance         Boolean?
+  applicationArea            ProductApplicationArea @default(UNKNOWN)
 
   brandId    String
   categoryId String
@@ -198,7 +368,10 @@ model Product {
   brand    Brand           @relation(fields: [brandId], references: [id], onDelete: Restrict)
   category ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
-  images ProductImage[]
+  images         ProductImage[]
+  priceSnapshots ProductPriceSnapshot[]
+  routineItems   HairRoutineItem[]
+  cartItems      CartItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -206,15 +379,165 @@ model Product {
   @@index([brandId])
   @@index([categoryId])
   @@index([isActive])
+  @@index([availability, isActive])
+  @@index([price])
   @@index([name])
 }
 
+model Cart {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  items CartItem[]
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cartId String
+  cart   Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([cartId, productId])
+  @@index([cartId, createdAt])
+  @@index([productId])
+}
+
+enum HairRoutineStatus {
+  RECOMMENDED
+  PARTIALLY_PURCHASED
+  FULLY_PURCHASED
+  ACTIVE
+  ARCHIVED
+}
+
+enum HairRoutineStep {
+  CLEANSE
+  CONDITION
+  TREATMENT
+  LEAVE_IN
+  SCALP_CARE
+}
+
+model HairRoutine {
+  id                         String            @id @default(cuid())
+  title                      String
+  status                     HairRoutineStatus @default(RECOMMENDED)
+  builderVersion             Int
+  totalPriceSnapshot         Decimal           @db.Decimal(12, 0)
+  selectedTotalPriceSnapshot Decimal           @db.Decimal(12, 0)
+  createdAt                  DateTime          @default(now())
+  updatedAt                  DateTime          @updatedAt
+
+  assessmentId String         @unique
+  assessment   HairAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  careProfileId String?
+  careProfile   CareProfile? @relation(fields: [careProfileId], references: [id], onDelete: Cascade)
+
+  items HairRoutineItem[]
+
+  @@index([careProfileId, status, createdAt])
+}
+
+model HairRoutineItem {
+  id                     String          @id @default(cuid())
+  step                   HairRoutineStep
+  position               Int
+  title                  String
+  role                   String
+  frequency              String
+  isRequired             Boolean
+  isSelected             Boolean         @default(true)
+  isPurchased            Boolean         @default(false)
+  priceSnapshot          Decimal         @db.Decimal(12, 0)
+  explanation            String
+  recommendationWarnings String[]        @default([])
+  usageInstructions      String?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  routineId String
+  routine   HairRoutine @relation(fields: [routineId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([routineId, step])
+  @@index([routineId, position])
+  @@index([productId])
+  @@index([routineId, isSelected])
+}
+
+enum CatalogDataConfidence {
+  VERIFIED
+  ESTIMATED
+}
+
+enum ProductCurrency {
+  TOMAN
+}
+
+enum ProductAvailability {
+  IN_STOCK
+  LIMITED
+  OUT_OF_STOCK
+  UNKNOWN
+}
+
+enum ProductSizeUnit {
+  ML
+  GRAM
+  COUNT
+}
+
+enum ProductForm {
+  LIQUID
+  CREAM
+  GEL
+  OIL
+  SERUM
+  SPRAY
+  LOTION
+  FOAM
+}
+
+enum ProductClaim {
+  SULFATE_FREE
+  PARABEN_FREE
+  SILICONE_FREE
+  SALT_FREE
+  FRAGRANCE_FREE
+  LEAVE_IN
+  HEAT_PROTECTION
+  KERATIN_SAFE
+}
+
+enum ProductApplicationArea {
+  UNKNOWN
+  SCALP
+  LENGTHS
+  BOTH
+}
+
 model ProductImage {
-  id        String  @id @default(cuid())
-  url       String
-  altText   String?
-  position  Int     @default(0)
-  isPrimary Boolean @default(false)
+  id              String  @id @default(cuid())
+  url             String
+  altText         String?
+  sourceName      String?
+  sourcePageUrl   String?
+  usageRightsNote String?
+  position        Int     @default(0)
+  isPrimary       Boolean @default(false)
 
   productId String
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -222,5 +545,27 @@ model ProductImage {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([productId, url])
   @@index([productId, position])
+}
+
+model ProductPriceSnapshot {
+  id             String              @id @default(cuid())
+  price          Decimal             @db.Decimal(12, 0)
+  marketPriceMin Decimal?            @db.Decimal(12, 0)
+  marketPriceMax Decimal?            @db.Decimal(12, 0)
+  currency       ProductCurrency     @default(TOMAN)
+  availability   ProductAvailability @default(UNKNOWN)
+  sourceName     String
+  sourceUrl      String
+  observedAt     DateTime
+  expiresAt      DateTime?
+  createdAt      DateTime            @default(now())
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, sourceName, observedAt])
+  @@index([productId, observedAt])
+  @@index([availability, observedAt])
 }

@@ -1,5 +1,8 @@
 import { generateRecommendationExplanation } from "./explanation";
-import { filterEligibleProducts } from "./product-filter";
+import {
+  filterEligibleProducts,
+  getProductRecommendationWarnings,
+} from "./product-filter";
 import { scoreProduct } from "./product-scoring";
 import type {
   AssessmentAnswers,
@@ -18,6 +21,7 @@ export function rankProducts<T extends RecommendationProduct>(
         product,
         score,
         factors,
+        warnings: getProductRecommendationWarnings(product, assessment),
         explanation: generateRecommendationExplanation(
           product,
           assessment,

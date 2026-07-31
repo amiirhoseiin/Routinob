@@ -119,6 +119,11 @@ export const SITE_PRIMARY_LINKS = [
     description: "انتخاب شخص و دیدن پیشنهادهای همان پروفایل",
   },
   {
+    href: "/cart",
+    label: "سبد خرید من",
+    description: "روتین ذخیره‌شده و محصول‌های انتخابی",
+  },
+  {
     href: "/account",
     label: "حساب من و پروفایل‌ها",
     description: "مدیریت اطلاعات خودتان و افراد دیگر",

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getStorefrontProductsByCategory } from "@/features/hair-assessment/product-repository";
+import { toStorefrontHairProduct } from "@/features/hair-products/storefront-mapper";
 import { HairProductList } from "./product-list";
 
 export const metadata: Metadata = {
@@ -15,25 +16,7 @@ export default async function HairProductsPage() {
   return (
     <HairProductList
       key="all-hair-products"
-      products={products.map((product) => ({
-        id: product.id,
-        name: product.name,
-        shortDescription: product.shortDescription,
-        price: Number(product.price),
-        suitableHairTypes: product.suitableHairTypes,
-        suitableScalpTypes: product.suitableScalpTypes,
-        supportedConcerns: product.supportedConcerns,
-        isColorSafe: product.isColorSafe,
-        hasStrongFragrance: product.hasStrongFragrance,
-        category: {
-          name: product.category.name,
-          slug: product.category.slug,
-        },
-        brand: {
-          name: product.brand.name,
-          slug: product.brand.slug,
-        },
-      }))}
+      products={products.map(toStorefrontHairProduct)}
     />
   );
 }
