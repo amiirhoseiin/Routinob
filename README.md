@@ -33,13 +33,9 @@ This architecture ensures that identical user inputs always produce identical re
 
 
 
+
+
 <img width="1736" height="902" alt="image" src="https://github.com/user-attachments/assets/875f9dd0-e433-4a8e-bf7a-d252bbdc065f" />
-
-| Product Recommendations |             
-
-
-<img width="1736" height="907" alt="image" src="https://github.com/user-attachments/assets/e024f380-cac6-4201-98f1-90e579c2e9da" />
-
 
 
 ---
