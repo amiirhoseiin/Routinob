@@ -1,7 +1,7 @@
 
 > **An AI-assisted, deterministic hair-care recommendation platform built with Next.js, TypeScript, Prisma, PostgreSQL, and Python.**
 
-![Routinob Landing Page](docs/images/landing-page.png)
+| <img width="1736" height="902" alt="image" src="https://github.com/user-attachments/assets/c087fc34-b485-48a8-aac8-9d900c91e9f1" />
 
 *A personalized hair-care experience powered by explainable business logic, not AI decision-making.*
 
