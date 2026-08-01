@@ -1,4 +1,3 @@
-<img width="1736" height="902" alt="image" src="https://github.com/user-attachments/assets/251d0cc1-45dd-4211-94bc-75f732c2a640" /># Routinob
 
 > **An AI-assisted, deterministic hair-care recommendation platform built with Next.js, TypeScript, Prisma, PostgreSQL, and Python.**
 
