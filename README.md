@@ -1,149 +1,462 @@
-# Routinob
+<img width="1736" height="902" alt="image" src="https://github.com/user-attachments/assets/251d0cc1-45dd-4211-94bc-75f732c2a640" /># Routinob
 
-Routinob is a Next.js hair-care recommendation MVP. Its conversational
-assessment uses a small internal Python service to turn Persian free text into
-validated facts. Product filtering, ranking, explanations, and routine
-construction remain deterministic application logic and are never delegated to
-the LLM.
+> **An AI-assisted, deterministic hair-care recommendation platform built with Next.js, TypeScript, Prisma, PostgreSQL, and Python.**
 
-The adaptive v2 flow records primary and secondary concerns, scalp symptoms,
-color and bleach exposure, heat styling, hair-loss pattern when relevant,
-special contexts, fragrance preference, and per-product budget. Medical safety
-signals stop recommendation generation until professional review is complete.
-Ingredient-review contexts remain visible as explicit caveats on deterministic
-product candidates; they do not become product-selection instructions for the
-model.
+![Routinob Landing Page](docs/images/landing-page.png)
 
-## Hair product catalog
+*A personalized hair-care experience powered by explainable business logic, not AI decision-making.*
 
-The MVP seed contains a source-backed Iranian-market catalog. Each active
-product has a primary image, size, form, suitability fields, concerns,
-ingredient highlights, benefits, usage guidance, stock state, a source URL,
-and a TOMAN price observation. Price observations are append-only in
-`ProductPriceSnapshot`; `Product.price` is the current denormalized value used
-by the deterministic filter and ranking engine.
+---
 
-Run the idempotent catalog seed after applying migrations:
+## Overview
 
-```bash
-npx prisma migrate deploy
-npx prisma generate
-npx prisma db seed
+Routinob is an AI-assisted hair-care recommendation platform that delivers personalized product recommendations and complete hair-care routines while keeping every recommendation **deterministic, explainable, and reproducible**.
+
+Rather than allowing a Large Language Model (LLM) to recommend products directly, Routinob separates natural language understanding from business logic. AI is responsible only for understanding optional Persian free-text provided by users and converting it into structured facts. Product filtering, ranking, safety validation, and routine construction are performed entirely by deterministic application logic.
+
+This architecture ensures that identical user inputs always produce identical recommendations while remaining transparent, testable, and easy to maintain.
+
+---
+
+## Screenshots
+
+| Landing Page              
+| ------------------------- 
+| <img width="1736" height="902" alt="image" src="https://github.com/user-attachments/assets/c087fc34-b485-48a8-aac8-9d900c91e9f1" />
+
+
+
+
+| Product Recommendations              | Personalized Routine         |
+| ------------------------------------ | ---------------------------- |
+
+<img width="1686" height="886" alt="image" src="https://github.com/user-attachments/assets/875f9dd0-e433-4a8e-bf7a-d252bbdc065f" />
+
+
+<img width="619" height="907" alt="image" src="https://github.com/user-attachments/assets/e024f380-cac6-4201-98f1-90e579c2e9da" />
+
+
+<img width="1463" height="884" alt="image" src="https://github.com/user-attachments/assets/a9a5591d-e943-4191-a9b7-cb9cfb32d95e" />
+
+
+---
+
+# Features
+
+## Personalized Hair Assessment
+
+The adaptive assessment collects comprehensive information about the user's hair profile, including:
+
+* Hair type and texture
+* Scalp condition
+* Primary and secondary hair concerns
+* Hair loss patterns
+* Coloring and bleaching history
+* Heat styling frequency
+* Lifestyle preferences
+* Budget per product category
+* Fragrance preferences
+* Medical safety indicators
+* Additional Persian free-text notes
+
+The questionnaire adapts dynamically so users only answer questions relevant to their situation.
+
+---
+
+## AI-Assisted Information Extraction
+
+The internal Python service uses an LLM exclusively for converting optional Persian free-text into structured constraints.
+
+Example:
+
+> "My hair becomes extremely frizzy after showering and I dislike strong fragrances."
+
+becomes
+
+```json
+{
+  "needs": ["anti_frizz"],
+  "avoid": ["strong_fragrance"]
+}
 ```
 
-Catalog prices are observations with `priceCheckedAt`, source, confidence, and
-expiry metadata—not a promise that a retailer will keep the same price. Refresh
-the seed evidence before presenting an old snapshot as current. Unsupported
-color-safety or fragrance claims remain unknown. Known conflicts fail closed;
-unknown claims can appear as lower-scored candidates with an explicit caveat.
+The LLM **never**:
 
-## Recommended hair routines
+* recommends products
+* ranks products
+* builds routines
+* performs safety validation
+* makes medical decisions
 
-The recommendation result includes both ranked individual products and a
-deterministic multi-step routine. The routine builder selects the highest-ranked
-compatible option for cleansing and conditioning, then adds treatment,
-leave-in, or scalp-care steps only when the assessment makes them relevant.
-Users can include or remove each item, see both the full routine cost and their
-selected total, and persist the selection with per-item price and instruction
-snapshots. The LLM does not choose routine products.
+Its sole responsibility is transforming unstructured language into structured data that can be processed by the recommendation engine.
 
-## Prerequisites
+---
 
-- Node.js and npm
-- Python 3.11–3.13 (Python 3.12 is used by Docker)
-- Docker, for PostgreSQL and optionally the Python service
+## Deterministic Recommendation Engine
 
-## Configuration
+Every recommendation is generated using deterministic business rules.
 
-Copy `.env.example` to `.env`, keep the database settings, and set:
+The recommendation engine:
 
-```dotenv
+* Filters incompatible products
+* Applies hard safety constraints
+* Scores eligible products
+* Ranks candidates
+* Generates recommendation explanations
+* Builds complete multi-step routines
+
+No recommendation depends on AI-generated reasoning.
+
+---
+
+## Hair Product Catalog
+
+The MVP includes a curated catalog of products available in the Iranian market.
+
+Each product contains:
+
+* Brand
+* Category
+* Primary image
+* Product size
+* Product form
+* Hair suitability
+* Scalp suitability
+* Supported concerns
+* Ingredient highlights
+* Benefits
+* Usage instructions
+* Current availability
+* Current price
+* Price history
+* Source URL
+
+Price observations are stored as append-only records in `ProductPriceSnapshot`.
+
+`Product.price` stores the latest denormalized value used by the deterministic ranking engine.
+
+Price observations include:
+
+* observation date
+* confidence
+* source
+* expiration metadata
+
+They represent historical observations rather than guaranteed retailer prices.
+
+---
+
+## Personalized Routine Builder
+
+Instead of recommending isolated products, Routinob builds complete compatible routines.
+
+Depending on user needs, a routine may include:
+
+* Shampoo
+* Conditioner
+* Hair Mask
+* Leave-in Treatment
+* Hair Oil
+* Scalp Serum
+
+Users can:
+
+* Include or remove products
+* Replace products with alternatives
+* Compare total routine costs
+* Save routines
+* Preserve per-item price snapshots
+* Preserve usage instruction snapshots
+
+The LLM never selects routine products.
+
+---
+
+## Safety-First Design
+
+Medical safety indicators immediately stop recommendation generation until professional review is appropriate.
+
+Known ingredient conflicts fail closed.
+
+Unknown ingredient interactions remain visible as explicit caveats rather than becoming AI recommendations.
+
+Safety always takes precedence over recommendation quality.
+
+---
+
+# Architecture
+
+![Architecture Diagram](docs/images/architecture.png)
+
+```text
+                 User
+                  │
+                  ▼
+        Adaptive Questionnaire
+                  │
+                  ▼
+     Optional Persian Free Text
+                  │
+                  ▼
+       Python Hair Assessment AI
+                  │
+                  ▼
+        Structured User Facts
+                  │
+                  ▼
+            Rule Engine
+                  │
+                  ▼
+        Product Filtering
+                  │
+                  ▼
+         Product Ranking
+                  │
+                  ▼
+         Routine Builder
+                  │
+                  ▼
+      Recommendation Result
+```
+
+---
+
+# Technology Stack
+
+| Layer            | Technology             |
+| ---------------- | ---------------------- |
+| Frontend         | Next.js                |
+| Language         | TypeScript             |
+| Backend          | Next.js Route Handlers |
+| Database         | PostgreSQL             |
+| ORM              | Prisma                 |
+| Styling          | Tailwind CSS           |
+| Validation       | Zod                    |
+| AI Service       | Python                 |
+| LLM Providers    | Gemini / OpenAI        |
+| Containerization | Docker                 |
+
+---
+
+# Project Structure
+
+```text
+app/
+components/
+lib/
+prisma/
+services/
+    hair-assessment-ai/
+docker/
+public/
+```
+
+---
+
+# Prerequisites
+
+* Node.js
+* npm
+* Python 3.11–3.13
+* Docker
+
+---
+
+# Configuration
+
+Copy:
+
+```bash
+cp .env.example .env
+```
+
+Configure the following variables:
+
+```env
 HAIR_AI_SERVICE_URL=http://127.0.0.1:8011
-HAIR_AI_SERVICE_TOKEN=<a-long-random-internal-token>
+
+HAIR_AI_SERVICE_TOKEN=<your-random-internal-token>
+
 HAIR_AI_PROVIDER=gemini
-GEMINI_API_KEY=<your-free-server-side-gemini-api-key>
+
+GEMINI_API_KEY=<your-api-key>
+
 GEMINI_HAIR_ASSESSMENT_MODEL=gemini-3.5-flash
 ```
 
-Generate the internal token locally, for example:
+Generate a secure internal service token:
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-`GEMINI_API_KEY` is consumed only by the Python service. Never prefix any of
-these values with `NEXT_PUBLIC_` and never commit the real `.env` file. OpenAI
-remains an optional fallback through `HAIR_AI_PROVIDER=openai`.
+The API key is consumed **only** by the internal Python service.
 
-Create a free Gemini API key in [Google AI Studio](https://aistudio.google.com/app/apikey).
-The Gemini free tier has provider rate limits and Google marks free-tier content
-as usable for product improvement, so do not use real sensitive user data in
-development or demos.
+Never expose these values using `NEXT_PUBLIC_*`.
 
-## Local development
+OpenAI is supported as an optional fallback provider.
 
-Install the web application and start PostgreSQL:
+---
+
+# Installation
+
+Install project dependencies:
 
 ```bash
 npm install
+```
+
+Start PostgreSQL:
+
+```bash
 docker compose --env-file .env -f docker/compose.yaml up -d postgres
+```
+
+Generate Prisma Client:
+
+```bash
 npx prisma generate
+```
+
+Run database migrations:
+
+```bash
 npx prisma migrate dev
 ```
 
-Create the Python environment:
+Seed the product catalog:
+
+```bash
+npx prisma db seed
+```
+
+---
+
+# Python AI Service
+
+Create a virtual environment:
 
 ```bash
 cd services/hair-assessment-ai
+
 python -m venv .venv
 ```
 
-Activate it, then install the service and its test dependencies:
+Activate it.
+
+PowerShell
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Bash / Zsh
 
 ```bash
-# PowerShell
-.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
-
-# bash/zsh
 source .venv/bin/activate
+```
+
+Install dependencies:
+
+```bash
 python -m pip install -e ".[dev]"
 ```
 
-Return to the repository root. One command starts Next.js and the Python service;
-it automatically uses the project virtual environment and shares an ephemeral
-internal service token when one is not configured:
+---
+
+# Running the Application
+
+Start both Next.js and the Python AI service:
 
 ```bash
 npm run dev
 ```
 
-The web application is available at
-[http://localhost:3000](http://localhost:3000), and the Python health endpoint
-is at [http://localhost:8011/health](http://localhost:8011/health).
-Use `npm run dev:web` when you intentionally want to run only Next.js, or
-`npm run ai:dev` for only the Python service.
+Application:
 
-Alternatively, run PostgreSQL and the AI service in Docker:
+```
+http://localhost:3000
+```
+
+Health endpoint:
+
+```
+http://localhost:8011/health
+```
+
+Alternatively:
+
+Run only the frontend:
 
 ```bash
-docker compose --env-file .env -f docker/compose.yaml up -d postgres hair-assessment-ai
 npm run dev:web
 ```
 
-## Validation
+Run only the AI service:
 
 ```bash
-cd services/hair-assessment-ai
+npm run ai:dev
+```
+
+---
+
+# Validation
+
+Python:
+
+```bash
 python -m pytest
+
 python -m ruff check .
 ```
 
-From the repository root:
+Frontend:
 
 ```bash
 npm test
-npm run typecheck
+
 npm run lint
+
+npm run typecheck
+
 npm run build
 ```
+
+---
+
+# Design Principles
+
+* Deterministic recommendation engine
+* Explainable decision making
+* AI only for language understanding
+* Medical-first safety rules
+* Modular architecture
+* Separation of concerns
+* Testable business logic
+* Replaceable AI providers
+* Source-backed product catalog
+* Transparent recommendation pipeline
+
+---
+
+# Roadmap
+
+* ✅ Adaptive Hair Assessment
+* ✅ Persian Free-text Understanding
+* ✅ Deterministic Recommendation Engine
+* ✅ Personalized Routine Builder
+* ✅ Product Catalog
+* ✅ Price Snapshot System
+* ⏳ Vendor Integration
+* ⏳ Authentication
+* ⏳ User Profiles
+* ⏳ Saved Routines
+* ⏳ Purchase Tracking
+* ⏳ Routine Analytics
+* ⏳ Multi-language Support
+
+---
+
+# License
+
+This project is currently under active development. License information will be added before the first public release.
