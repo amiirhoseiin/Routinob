@@ -29,7 +29,7 @@ This architecture ensures that identical user inputs always produce identical re
 
 | Personalized Routine         |
 | ---------------------------- |
-<img width="1736" height="850" alt="image" src="https://github.com/user-attachments/assets/a9a5591d-e943-4191-a9b7-cb9cfb32d95e" />
+<img width="1600" height="902" alt="image" src="https://github.com/user-attachments/assets/a9a5591d-e943-4191-a9b7-cb9cfb32d95e" />
 
 
 
