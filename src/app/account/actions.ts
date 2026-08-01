@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/features/auth/password";
+import { mergeGuestCartForUser } from "@/features/cart/guest-cart";
 import {
   createUserSession,
   destroyCurrentSession,
@@ -50,8 +51,9 @@ export async function signUpAction(
   const passwordHash = await hashPassword(parsed.data.password);
   const session = generateSessionCredentials();
 
+  let createdUserId: string;
   try {
-    await prisma.user.create({
+    const createdUser = await prisma.user.create({
       data: {
         name: parsed.data.name,
         email: parsed.data.email,
@@ -70,7 +72,9 @@ export async function signUpAction(
           },
         },
       },
+      select: { id: true },
     });
+    createdUserId = createdUser.id;
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -90,6 +94,7 @@ export async function signUpAction(
     };
   }
 
+  await mergeGuestCartAfterAuthentication(createdUserId);
   await setSessionCookie(session.token, session.expiresAt);
   redirect(safeNextPath(formData.get("next")));
 }
@@ -129,7 +134,18 @@ export async function signInAction(
   }
 
   await createUserSession(user.id);
+  await mergeGuestCartAfterAuthentication(user.id);
   redirect(safeNextPath(formData.get("next")));
+}
+
+async function mergeGuestCartAfterAuthentication(userId: string) {
+  try {
+    await mergeGuestCartForUser(userId);
+  } catch (error) {
+    // Authentication must still succeed. The untouched guest cookie allows a
+    // later retry instead of losing the shopper's selections.
+    console.error("Failed to merge the guest cart after authentication.", error);
+  }
 }
 
 export async function signOutAction() {

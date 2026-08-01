@@ -8,8 +8,12 @@ import {
   TrashIcon,
 } from "@/components/icons";
 import { ProductVisual } from "@/components/product-card";
-import { requireCurrentUser } from "@/features/auth/session";
-import { getCartForUser } from "@/features/cart/repository";
+import { getCurrentUser } from "@/features/auth/session";
+import { getGuestCart } from "@/features/cart/guest-cart";
+import {
+  getCartForUser,
+  getCartItemsForGuest,
+} from "@/features/cart/repository";
 import { removeCartItem, updateCartItemQuantity } from "./actions";
 
 export const metadata: Metadata = {
@@ -24,12 +28,11 @@ export default async function CartPage({
 }: {
   searchParams: Promise<{ added?: string }>;
 }) {
-  const user = await requireCurrentUser("/cart");
-  const [cart, params] = await Promise.all([
-    getCartForUser(user.id),
-    searchParams,
-  ]);
-  const items = cart?.items ?? [];
+  const user = await getCurrentUser();
+  const params = await searchParams;
+  const items = user
+    ? (await getCartForUser(user.id))?.items ?? []
+    : await getCartItemsForGuest(await getGuestCart());
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
   const total = items.reduce(
     (sum, item) => sum + Number(item.product.price) * item.quantity,
@@ -249,18 +252,33 @@ export default async function CartPage({
                 قیمت‌ها از آخرین اطلاعات کاتالوگ محاسبه شده‌اند و پیش از خرید
                 نهایی باید موجودی و قیمت فروشنده بررسی شود.
               </p>
+              {user ? (
+                <Link
+                  href="/hair-products"
+                  className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--brand-700)] px-5 text-sm font-black text-white shadow-[var(--shadow-brand)]"
+                >
+                  ادامه خرید از فروشگاه
+                  <ArrowLeftIcon className="size-4" />
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/account/sign-up?next=%2Fcart"
+                    className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--brand-700)] px-5 text-sm font-black text-white shadow-[var(--shadow-brand)]"
+                  >
+                    عضویت و ادامه فرایند خرید
+                    <ArrowLeftIcon className="size-4" />
+                  </Link>
+                  <p className="mt-2 text-center text-[0.62rem] leading-5 text-[var(--muted)]">
+                    سبد فعلی بعد از عضویت یا ورود، خودکار به حساب شما منتقل می‌شود.
+                  </p>
+                </>
+              )}
               <Link
-                href="/hair-products"
-                className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--brand-700)] px-5 text-sm font-black text-white shadow-[var(--shadow-brand)]"
-              >
-                ادامه خرید از فروشگاه
-                <ArrowLeftIcon className="size-4" />
-              </Link>
-              <Link
-                href="/shopping"
+                href={user ? "/shopping" : "/hair-products"}
                 className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-[var(--brand-200)] bg-white px-4 text-xs font-black text-[var(--brand-800)]"
               >
-                پیشنهادهای شخصی بیشتر
+                {user ? "پیشنهادهای شخصی بیشتر" : "افزودن محصول‌های بیشتر"}
               </Link>
             </aside>
           </div>
@@ -284,12 +302,14 @@ export default async function CartPage({
                 دیدن محصولات مو
                 <ArrowLeftIcon className="size-4" />
               </Link>
-              <Link
-                href="/account"
-                className="inline-flex min-h-12 items-center justify-center rounded-full border border-[var(--brand-200)] bg-white px-6 text-xs font-black text-[var(--brand-800)]"
-              >
-                دیدن روتین‌های من
-              </Link>
+              {user && (
+                <Link
+                  href="/account"
+                  className="inline-flex min-h-12 items-center justify-center rounded-full border border-[var(--brand-200)] bg-white px-6 text-xs font-black text-[var(--brand-800)]"
+                >
+                  دیدن روتین‌های من
+                </Link>
+              )}
             </div>
           </section>
         )}

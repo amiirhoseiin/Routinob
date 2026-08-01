@@ -7,10 +7,12 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 
 from .extractor import (
+    HairAssessmentExtractor,
     InvalidProviderResponseError,
-    OpenAIHairAssessmentExtractor,
     ProviderConfigurationError,
+    ProviderQuotaExceededError,
     ProviderUnavailableError,
+    create_hair_assessment_extractor,
 )
 from .models import ExtractionRequest, ExtractionResponse, HealthResponse
 from .settings import Settings, get_settings
@@ -25,8 +27,8 @@ app = FastAPI(
 
 
 @lru_cache
-def get_extractor() -> OpenAIHairAssessmentExtractor:
-    return OpenAIHairAssessmentExtractor(get_settings())
+def get_extractor() -> HairAssessmentExtractor:
+    return create_hair_assessment_extractor(get_settings())
 
 
 def require_internal_token(
@@ -60,7 +62,7 @@ def health(
     return HealthResponse(
         status="ok",
         service="routinob-hair-assessment-ai",
-        configured=bool(settings.ai_service_token and settings.openai_api_key),
+        configured=bool(settings.ai_service_token and settings.provider_configured),
     )
 
 
@@ -71,7 +73,7 @@ def health(
 )
 def extract_hair_assessment(
     payload: ExtractionRequest,
-    extractor: Annotated[OpenAIHairAssessmentExtractor, Depends(get_extractor)],
+    extractor: Annotated[HairAssessmentExtractor, Depends(get_extractor)],
 ) -> ExtractionResponse:
     try:
         return extractor.extract(payload)
@@ -79,6 +81,11 @@ def extract_hair_assessment(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"code": "AI_PROVIDER_NOT_CONFIGURED"},
+        ) from error
+    except ProviderQuotaExceededError as error:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail={"code": "AI_PROVIDER_QUOTA_EXCEEDED"},
         ) from error
     except ProviderUnavailableError as error:
         raise HTTPException(

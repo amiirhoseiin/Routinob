@@ -10,8 +10,8 @@ import {
   type HairAssessmentAgentDraft,
 } from "./agent-schema";
 
-const DEFAULT_AI_SERVICE_URL = "http://127.0.0.1:8001";
-const AI_SERVICE_TIMEOUT_MS = 20_000;
+const DEFAULT_AI_SERVICE_URL = "http://127.0.0.1:8011";
+const AI_SERVICE_TIMEOUT_MS = 50_000;
 const AI_SERVICE_BACKEND = "python-ai-service";
 
 const aiServiceResponseSchema = z
@@ -40,6 +40,13 @@ export class HairAssessmentAiServiceUnavailableError extends Error {
   constructor(message = "The Python AI service is unavailable.") {
     super(message);
     this.name = "HairAssessmentAiServiceUnavailableError";
+  }
+}
+
+export class HairAssessmentAiQuotaError extends Error {
+  constructor(message = "The configured AI provider has no available quota.") {
+    super(message);
+    this.name = "HairAssessmentAiQuotaError";
   }
 }
 
@@ -166,13 +173,16 @@ export async function extractHairAssessmentFromConversation(input: {
 
   if (!response.ok) {
     const errorCode = getServiceErrorCode(payload);
+    if (errorCode === "AI_PROVIDER_QUOTA_EXCEEDED") {
+      throw new HairAssessmentAiQuotaError();
+    }
     if (
       errorCode === "SERVICE_NOT_CONFIGURED" ||
       errorCode === "AI_PROVIDER_NOT_CONFIGURED" ||
       errorCode === "INVALID_SERVICE_TOKEN"
     ) {
       throw new HairAssessmentAiConfigurationError(
-        "The Python AI service or its OpenAI provider is not configured.",
+        "The Python AI service or its selected provider is not configured.",
       );
     }
 

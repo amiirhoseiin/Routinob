@@ -6,6 +6,7 @@ import {
   isValidCartQuantity,
   type CartProductRejectionReason,
 } from "./policy";
+import type { GuestCartItem } from "./guest-cart-data";
 
 const cartProductPolicySelect = {
   id: true,
@@ -26,6 +27,15 @@ const cartItemMutationSelect = {
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.CartItemSelect;
+
+const cartDisplayProductInclude = {
+  brand: true,
+  category: true,
+  images: {
+    orderBy: [{ isPrimary: "desc" as const }, { position: "asc" as const }],
+    take: 1,
+  },
+} satisfies Prisma.ProductInclude;
 
 type CartPolicyProduct = Prisma.ProductGetPayload<{
   select: typeof cartProductPolicySelect;
@@ -72,19 +82,64 @@ export function getCartForUser(userId: string) {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         include: {
           product: {
-            include: {
-              brand: true,
-              category: true,
-              images: {
-                orderBy: [{ isPrimary: "desc" }, { position: "asc" }],
-                take: 1,
-              },
-            },
+            include: cartDisplayProductInclude,
           },
         },
       },
     },
   });
+}
+
+export async function getCartItemsForGuest(items: GuestCartItem[]) {
+  const normalizedItems = items.filter(
+    (item) => item.productId.trim() && isValidCartQuantity(item.quantity),
+  );
+  if (normalizedItems.length === 0) return [];
+
+  const products = await prisma.product.findMany({
+    where: { id: { in: normalizedItems.map((item) => item.productId) } },
+    include: cartDisplayProductInclude,
+  });
+  const productsById = new Map(products.map((product) => [product.id, product]));
+
+  return normalizedItems.flatMap((item) => {
+    const product = productsById.get(item.productId);
+    if (!product) return [];
+
+    try {
+      assertProductPurchasable(product);
+    } catch {
+      return [];
+    }
+
+    return [{
+      id: `guest:${product.id}`,
+      cartId: "guest",
+      productId: product.id,
+      quantity: item.quantity,
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+      product,
+    }];
+  });
+}
+
+export async function assertCatalogProductPurchasable(productId: string) {
+  assertIdentifier(productId, "productId");
+  const product = await prisma.product.findUnique({
+    where: { id: productId },
+    select: cartProductPolicySelect,
+  });
+
+  if (!product) {
+    throw new CartRepositoryError(
+      "PRODUCT_NOT_FOUND",
+      "The requested product does not exist.",
+      { productId },
+    );
+  }
+
+  assertProductPurchasable(product);
 }
 
 export async function getCartQuantityForUser(userId: string) {
@@ -232,6 +287,80 @@ export function addSavedRoutineItems(input: {
       selectedItemCount: routine.items.length,
       distinctProductCount: productsById.size,
       addedItemCount: created.count,
+    };
+  });
+}
+
+export function mergeGuestCartIntoUserCart(input: {
+  userId: string;
+  items: GuestCartItem[];
+}) {
+  assertIdentifier(input.userId, "userId");
+  const items = input.items.filter(
+    (item) => item.productId.trim() && isValidCartQuantity(item.quantity),
+  );
+  if (items.length === 0) {
+    return Promise.resolve({ mergedItemCount: 0, rejectedProductIds: [] });
+  }
+
+  return runSerializableTransaction(async (tx) => {
+    const products = await tx.product.findMany({
+      where: { id: { in: items.map((item) => item.productId) } },
+      select: cartProductPolicySelect,
+    });
+    const productsById = new Map(products.map((product) => [product.id, product]));
+    const acceptedItems: GuestCartItem[] = [];
+    const rejectedProductIds: string[] = [];
+
+    for (const item of items) {
+      const product = productsById.get(item.productId);
+      try {
+        if (!product) throw new Error("missing product");
+        assertProductPurchasable(product);
+        acceptedItems.push(item);
+      } catch {
+        rejectedProductIds.push(item.productId);
+      }
+    }
+
+    if (acceptedItems.length === 0) {
+      return { mergedItemCount: 0, rejectedProductIds };
+    }
+
+    const cart = await getOrCreateCart(tx, input.userId);
+    const existingItems = await tx.cartItem.findMany({
+      where: {
+        cartId: cart.id,
+        productId: { in: acceptedItems.map((item) => item.productId) },
+      },
+      select: { id: true, productId: true, quantity: true },
+    });
+    const existingByProductId = new Map(
+      existingItems.map((item) => [item.productId, item]),
+    );
+
+    for (const item of acceptedItems) {
+      const existing = existingByProductId.get(item.productId);
+      const quantity = Math.min(
+        CART_QUANTITY_MAXIMUM,
+        (existing?.quantity ?? 0) + item.quantity,
+      );
+
+      if (existing) {
+        await tx.cartItem.update({
+          where: { id: existing.id },
+          data: { quantity },
+        });
+      } else {
+        await tx.cartItem.create({
+          data: { cartId: cart.id, productId: item.productId, quantity },
+        });
+      }
+    }
+
+    return {
+      mergedItemCount: acceptedItems.length,
+      rejectedProductIds,
     };
   });
 }

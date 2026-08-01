@@ -64,14 +64,6 @@ export function AddToCartButton({
               دیدن سبد
             </Link>
           )}
-          {state.status === "signed-out" && (
-            <Link
-              href="/account/sign-in?next=/cart"
-              className="font-black underline underline-offset-2"
-            >
-              ورود
-            </Link>
-          )}
         </p>
       )}
     </div>

@@ -19,16 +19,32 @@ const pythonExecutable = existsSync(virtualEnvironmentPython)
     ? "python"
     : "python3";
 const environmentFile = join(repositoryRoot, ".env");
+
+if (existsSync(environmentFile)) {
+  process.loadEnvFile(environmentFile);
+}
+
+const configuredPort = process.env.HAIR_AI_PORT?.trim() || "8011";
+const port = Number(configuredPort);
+
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error("HAIR_AI_PORT must be a whole number from 1 through 65535.");
+  process.exit(1);
+}
+
 const args = [
   "-m",
   "uvicorn",
   "app.main:app",
   "--app-dir",
   serviceDirectory,
-  "--reload",
   "--port",
-  "8001",
+  String(port),
 ];
+
+if (process.env.HAIR_AI_RELOAD?.trim().toLowerCase() === "true") {
+  args.push("--reload");
+}
 
 if (existsSync(environmentFile)) {
   args.push("--env-file", environmentFile);

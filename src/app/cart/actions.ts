@@ -2,9 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getCurrentUser, requireCurrentUser } from "@/features/auth/session";
+import { getCurrentUser } from "@/features/auth/session";
+import {
+  addProductToGuestCart,
+  removeProductFromGuestCart,
+  updateGuestCartQuantity,
+} from "@/features/cart/guest-cart";
+import { getGuestProductIdFromItemKey } from "@/features/cart/guest-cart-data";
 import {
   addCatalogProduct,
+  assertCatalogProductPurchasable,
   removeItem,
   setQuantity,
 } from "@/features/cart/repository";
@@ -23,7 +30,7 @@ const removeItemSchema = z.object({
 });
 
 export type AddToCartActionState = {
-  status: "idle" | "success" | "error" | "signed-out";
+  status: "idle" | "success" | "error";
   message: string;
 };
 
@@ -40,18 +47,17 @@ export async function addProductToCart(
   }
 
   const user = await getCurrentUser();
-  if (!user) {
-    return {
-      status: "signed-out",
-      message: "برای نگهداری سبد خرید، اول وارد حساب شوید.",
-    };
-  }
 
   try {
-    await addCatalogProduct({
-      userId: user.id,
-      productId: parsed.data.productId,
-    });
+    if (user) {
+      await addCatalogProduct({
+        userId: user.id,
+        productId: parsed.data.productId,
+      });
+    } else {
+      await assertCatalogProductPurchasable(parsed.data.productId);
+      await addProductToGuestCart(parsed.data.productId);
+    }
   } catch {
     return {
       status: "error",
@@ -74,12 +80,19 @@ export async function updateCartItemQuantity(formData: FormData) {
   });
   if (!parsed.success) return;
 
-  const user = await requireCurrentUser("/cart");
-  await setQuantity({
-    userId: user.id,
-    cartItemId: parsed.data.cartItemId,
-    quantity: parsed.data.quantity,
-  });
+  const user = await getCurrentUser();
+  if (user) {
+    await setQuantity({
+      userId: user.id,
+      cartItemId: parsed.data.cartItemId,
+      quantity: parsed.data.quantity,
+    });
+  } else {
+    const productId = getGuestProductIdFromItemKey(parsed.data.cartItemId);
+    if (!productId) return;
+    await assertCatalogProductPurchasable(productId);
+    await updateGuestCartQuantity(productId, parsed.data.quantity);
+  }
   revalidateCartPaths();
 }
 
@@ -89,11 +102,17 @@ export async function removeCartItem(formData: FormData) {
   });
   if (!parsed.success) return;
 
-  const user = await requireCurrentUser("/cart");
-  await removeItem({
-    userId: user.id,
-    cartItemId: parsed.data.cartItemId,
-  });
+  const user = await getCurrentUser();
+  if (user) {
+    await removeItem({
+      userId: user.id,
+      cartItemId: parsed.data.cartItemId,
+    });
+  } else {
+    const productId = getGuestProductIdFromItemKey(parsed.data.cartItemId);
+    if (!productId) return;
+    await removeProductFromGuestCart(productId);
+  }
   revalidateCartPaths();
 }
 

@@ -58,10 +58,11 @@ snapshots. The LLM does not choose routine products.
 Copy `.env.example` to `.env`, keep the database settings, and set:
 
 ```dotenv
-HAIR_AI_SERVICE_URL=http://127.0.0.1:8001
+HAIR_AI_SERVICE_URL=http://127.0.0.1:8011
 HAIR_AI_SERVICE_TOKEN=<a-long-random-internal-token>
-OPENAI_API_KEY=<your-server-side-openai-api-key>
-OPENAI_HAIR_ASSESSMENT_MODEL=gpt-5.6-terra
+HAIR_AI_PROVIDER=gemini
+GEMINI_API_KEY=<your-free-server-side-gemini-api-key>
+GEMINI_HAIR_ASSESSMENT_MODEL=gemini-3.5-flash
 ```
 
 Generate the internal token locally, for example:
@@ -70,8 +71,14 @@ Generate the internal token locally, for example:
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-`OPENAI_API_KEY` is consumed only by the Python service. Never prefix any of
-these values with `NEXT_PUBLIC_` and never commit the real `.env` file.
+`GEMINI_API_KEY` is consumed only by the Python service. Never prefix any of
+these values with `NEXT_PUBLIC_` and never commit the real `.env` file. OpenAI
+remains an optional fallback through `HAIR_AI_PROVIDER=openai`.
+
+Create a free Gemini API key in [Google AI Studio](https://aistudio.google.com/app/apikey).
+The Gemini free tier has provider rate limits and Google marks free-tier content
+as usable for product improvement, so do not use real sensitive user data in
+development or demos.
 
 ## Local development
 
@@ -113,7 +120,7 @@ npm run dev
 
 The web application is available at
 [http://localhost:3000](http://localhost:3000), and the Python health endpoint
-is at [http://localhost:8001/health](http://localhost:8001/health).
+is at [http://localhost:8011/health](http://localhost:8011/health).
 Use `npm run dev:web` when you intentionally want to run only Next.js, or
 `npm run ai:dev` for only the Python service.
 

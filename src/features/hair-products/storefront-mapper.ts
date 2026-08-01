@@ -24,6 +24,7 @@ export function toStorefrontHairProduct(
     benefits: product.benefits,
     claims: product.claims,
     availability: product.availability,
+    requiresProfessionalReview: product.requiresProfessionalReview,
     applicationArea: product.applicationArea,
     suitableHairTypes: product.suitableHairTypes,
     suitableScalpTypes: product.suitableScalpTypes,

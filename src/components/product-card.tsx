@@ -22,6 +22,7 @@ type ProductCardProps = {
     sizeValue?: number | string | null;
     sizeUnit?: "ML" | "GRAM" | "COUNT" | null;
     availability?: "IN_STOCK" | "LIMITED" | "OUT_OF_STOCK" | "UNKNOWN";
+    requiresProfessionalReview: boolean;
     images?: ProductImage[];
     category: { name: string; slug: string };
     brand: { name: string };
@@ -180,8 +181,9 @@ export function ProductCard({
                 productId={product.id}
                 compact
                 disabled={
-                  product.availability !== "IN_STOCK" &&
-                  product.availability !== "LIMITED"
+                  product.requiresProfessionalReview ||
+                  (product.availability !== "IN_STOCK" &&
+                    product.availability !== "LIMITED")
                 }
               />
             )}

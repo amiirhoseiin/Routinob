@@ -5,10 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "routinob-hair-assessment-ai"
 version = "0.1.0"
-description = "Structured OpenAI extraction service for Routinob hair assessments"
+description = "Structured LLM extraction service for Routinob hair assessments"
 requires-python = ">=3.11,<3.14"
 dependencies = [
   "fastapi==0.141.1",
+  "google-genai==2.16.0",
+  "httpx==0.28.1",
   "openai==2.50.0",
   "pydantic==2.13.4",
   "uvicorn[standard]==0.52.0",
@@ -16,7 +18,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "httpx==0.28.1",
   "pytest==9.1.1",
   "ruff==0.16.0",
 ]

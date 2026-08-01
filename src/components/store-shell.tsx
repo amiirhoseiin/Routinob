@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getCurrentUser, type CurrentUser } from "@/features/auth/session";
+import { getGuestCartQuantity } from "@/features/cart/guest-cart";
 import { getCartQuantityForUser } from "@/features/cart/repository";
 import {
   ArrowLeftIcon,
@@ -12,7 +13,9 @@ import { SiteMenu } from "./site-menu";
 
 export async function SiteHeader() {
   const user = await getCurrentUser();
-  const cartQuantity = user ? await getCartQuantityForUser(user.id) : 0;
+  const cartQuantity = user
+    ? await getCartQuantityForUser(user.id)
+    : await getGuestCartQuantity();
 
   return (
     <header className="sticky top-0 z-50 border-b border-[rgba(74,105,99,0.14)] bg-[rgba(255,250,245,0.9)] shadow-[0_10px_35px_rgba(35,49,47,0.05)] backdrop-blur-xl">

@@ -1,12 +1,17 @@
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
+from openai import RateLimitError
 
 from app.extractor import (
+    GeminiHairAssessmentExtractor,
     InvalidProviderResponseError,
     OpenAIHairAssessmentExtractor,
     ProviderConfigurationError,
+    ProviderQuotaExceededError,
+    create_hair_assessment_extractor,
 )
 from app.models import ExtractionRequest, HairAssessmentDraft
 from app.prompt import SYSTEM_PROMPT
@@ -53,7 +58,7 @@ def test_extractor_uses_structured_outputs_without_storing_provider_data() -> No
     assert fake_client.responses.arguments["text_format"] is HairAssessmentDraft
     assert fake_client.responses.arguments["instructions"] == SYSTEM_PROMPT
     assert fake_client.responses.arguments["reasoning"] == {"effort": "low"}
-    assert fake_client.responses.arguments["verbosity"] == "low"
+    assert fake_client.responses.arguments["text"] == {"verbosity": "low"}
     assert len(fake_client.responses.arguments["safety_identifier"]) == 64
 
 
@@ -99,6 +104,23 @@ class InvalidStructuredOpenAIClient:
     responses = InvalidStructuredResponses()
 
 
+class QuotaExceededResponses:
+    def parse(self, **arguments: Any) -> Any:
+        del arguments
+        raise RateLimitError(
+            "No API quota is available",
+            response=httpx.Response(
+                429,
+                request=httpx.Request("POST", "https://api.openai.com/v1/responses"),
+            ),
+            body={"error": {"code": "insufficient_quota"}},
+        )
+
+
+class QuotaExceededOpenAIClient:
+    responses = QuotaExceededResponses()
+
+
 def test_extractor_classifies_sdk_validation_as_an_invalid_response() -> None:
     payload = ExtractionRequest.model_validate(extraction_request())
     extractor = OpenAIHairAssessmentExtractor(
@@ -111,6 +133,21 @@ def test_extractor_classifies_sdk_validation_as_an_invalid_response() -> None:
     )
 
     with pytest.raises(InvalidProviderResponseError):
+        extractor.extract(payload)
+
+
+def test_extractor_classifies_exhausted_api_quota() -> None:
+    payload = ExtractionRequest.model_validate(extraction_request())
+    extractor = OpenAIHairAssessmentExtractor(
+        Settings(
+            ai_service_token="internal-token",
+            openai_api_key="provider-key",
+            openai_model="configured-test-model",
+        ),
+        client=QuotaExceededOpenAIClient(),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(ProviderQuotaExceededError):
         extractor.extract(payload)
 
 
@@ -150,3 +187,104 @@ def test_extractor_keeps_transcript_order_and_current_message_last() -> None:
         "user",
     ]
     assert messages[-1]["content"] == request["userMessage"]
+
+
+class FakeGeminiModels:
+    def __init__(self, output: HairAssessmentDraft) -> None:
+        self.text = output.model_dump_json(by_alias=True)
+        self.arguments: dict[str, Any] = {}
+
+    def generate_content(self, **arguments: Any) -> Any:
+        self.arguments = arguments
+        return SimpleNamespace(
+            text=self.text,
+            model_version="resolved-gemini-model",
+            response_id="gemini_mocked",
+        )
+
+
+class FakeGeminiClient:
+    def __init__(self, output: HairAssessmentDraft) -> None:
+        self.models = FakeGeminiModels(output)
+
+
+def test_gemini_extractor_uses_validated_structured_output() -> None:
+    request = extraction_request()
+    request["transcript"] = [
+        {
+            "userMessage": "ریشه موهایم زود چرب می‌شود.",
+            "assistantMessage": "ساقه موها چطور است؟",
+        }
+    ]
+    request["userMessage"] = "ساقه موهایم خشک است."
+    payload = ExtractionRequest.model_validate(request)
+    fake_client = FakeGeminiClient(payload.draft)
+    extractor = GeminiHairAssessmentExtractor(
+        Settings(
+            ai_service_token="internal-token",
+            ai_provider="gemini",
+            gemini_api_key="provider-key",
+            gemini_model="configured-gemini-model",
+        ),
+        client=fake_client,  # type: ignore[arg-type]
+    )
+
+    result = extractor.extract(payload)
+
+    assert result.response_id == "gemini_mocked"
+    assert result.model == "resolved-gemini-model"
+    arguments = fake_client.models.arguments
+    assert arguments["model"] == "configured-gemini-model"
+    assert arguments["config"].system_instruction == SYSTEM_PROMPT
+    assert arguments["config"].response_mime_type == "application/json"
+    assert arguments["config"].response_schema is None
+    assert arguments["config"].response_json_schema is None
+    assert [content.role for content in arguments["contents"]] == [
+        "user",
+        "user",
+        "model",
+        "user",
+    ]
+
+
+def test_gemini_extractor_refuses_to_run_without_provider_key() -> None:
+    payload = ExtractionRequest.model_validate(extraction_request())
+    extractor = GeminiHairAssessmentExtractor(
+        Settings(
+            ai_service_token="internal-token",
+            ai_provider="gemini",
+            gemini_api_key="",
+        )
+    )
+
+    with pytest.raises(ProviderConfigurationError):
+        extractor.extract(payload)
+
+
+def test_gemini_extractor_rejects_json_that_does_not_match_the_app_schema() -> None:
+    payload = ExtractionRequest.model_validate(extraction_request())
+    fake_client = FakeGeminiClient(payload.draft)
+    fake_client.models.text = '{"hairType": {}}'
+    extractor = GeminiHairAssessmentExtractor(
+        Settings(
+            ai_service_token="internal-token",
+            ai_provider="gemini",
+            gemini_api_key="provider-key",
+        ),
+        client=fake_client,  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(InvalidProviderResponseError):
+        extractor.extract(payload)
+
+
+def test_extractor_factory_selects_the_configured_provider() -> None:
+    gemini = create_hair_assessment_extractor(
+        Settings(ai_service_token="token", ai_provider="gemini")
+    )
+    openai = create_hair_assessment_extractor(
+        Settings(ai_service_token="token", ai_provider="openai")
+    )
+
+    assert isinstance(gemini, GeminiHairAssessmentExtractor)
+    assert isinstance(openai, OpenAIHairAssessmentExtractor)

@@ -78,6 +78,7 @@ class FakeExtractor:
 def client() -> TestClient:
     app.dependency_overrides[get_settings] = lambda: Settings(
         ai_service_token="internal-test-token",
+        ai_provider="openai",
         openai_api_key="provider-test-key",
         openai_model="test-model",
     )

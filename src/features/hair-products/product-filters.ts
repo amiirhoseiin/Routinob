@@ -26,6 +26,7 @@ export type StorefrontHairProduct = {
   benefits: string[];
   claims: ProductClaim[];
   availability: ProductAvailability;
+  requiresProfessionalReview: boolean;
   applicationArea: "UNKNOWN" | "SCALP" | "LENGTHS" | "BOTH";
   images: { url: string; altText: string | null }[];
   suitableHairTypes: HairType[];

@@ -18,6 +18,7 @@ import {
 } from "@/features/hair-assessment/agent-schema";
 import {
   HairAssessmentAiConfigurationError,
+  HairAssessmentAiQuotaError,
   HairAssessmentAiResponseError,
   HairAssessmentAiServiceUnavailableError,
 } from "@/features/hair-assessment/agent-ai-client";
@@ -70,7 +71,10 @@ const sendMessageSchema = sessionCredentialsSchema.extend({
 
 function agentErrorMessage(error: unknown) {
   if (error instanceof HairAssessmentAiConfigurationError) {
-    return "سرویس Python دستیار یا کلید OpenAI در محیط سرور پیکربندی نشده است. فعلاً می‌توانید از پاسخ‌های هدایت‌شده استفاده کنید.";
+    return "سرویس Python دستیار یا کلید ارائه‌دهنده AI در محیط سرور پیکربندی نشده است. فعلاً می‌توانید از پاسخ‌های هدایت‌شده استفاده کنید.";
+  }
+  if (error instanceof HairAssessmentAiQuotaError) {
+    return "سهمیه یا اعتبار سرویس AI تمام شده است. پاسخ‌های هدایت‌شده همچنان فعال‌اند؛ مدیر سایت باید تنظیمات ارائه‌دهنده را بررسی کند.";
   }
   if (error instanceof HairAssessmentAiServiceUnavailableError) {
     return "سرویس Python دستیار در دسترس نیست یا پاسخ آن بیش از حد طول کشید. چند لحظه دیگر دوباره تلاش کنید.";

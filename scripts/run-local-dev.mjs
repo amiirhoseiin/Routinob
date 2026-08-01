@@ -1,9 +1,16 @@
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const environmentFile = join(repositoryRoot, ".env");
+
+if (existsSync(environmentFile)) {
+  process.loadEnvFile(environmentFile);
+}
+
 const configuredServiceToken =
   process.env.HAIR_AI_SERVICE_TOKEN?.trim();
 const sharedEnvironment = {
@@ -58,7 +65,7 @@ console.log(
   "Starting Routinob web and the Python hair-assessment service together…",
 );
 console.log(
-  "Free-text AI requires OPENAI_API_KEY in .env; guided answers work without it.",
+  "Free-text AI uses HAIR_AI_PROVIDER (Gemini by default); guided answers work without a provider key.",
 );
 
 start("ai", process.execPath, [
