@@ -25,8 +25,9 @@ export async function saveHairAssessment(
   subject?: AssessmentSubject,
   options: AssessmentPersistenceOptions = {},
 ) {
-  return prisma.$transaction((tx) =>
-    saveHairAssessmentWithClient(tx, answers, subject, options),
+  return prisma.$transaction(
+    (tx) => saveHairAssessmentWithClient(tx, answers, subject, options),
+    { maxWait: 10_000, timeout: 15_000 },
   );
 }
 

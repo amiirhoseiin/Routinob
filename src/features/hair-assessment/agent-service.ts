@@ -754,37 +754,40 @@ export async function completeHairAssessmentAgent(input: {
   const confirmedAt = new Date();
 
   try {
-    return await prisma.$transaction(async (tx) => {
-      const existingAssessment = await tx.hairAssessment.findUnique({
-        where: { agentSessionId: session.id },
-        select: { id: true },
-      });
-      if (existingAssessment) return existingAssessment.id;
+    return await prisma.$transaction(
+      async (tx) => {
+        const existingAssessment = await tx.hairAssessment.findUnique({
+          where: { agentSessionId: session.id },
+          select: { id: true },
+        });
+        if (existingAssessment) return existingAssessment.id;
 
-      const assessment = await saveHairAssessmentWithClient(
-        tx,
-        confirmedAnswers,
-        subject,
-        {
-          source: "CONVERSATIONAL_AI",
-          confirmedAt,
-          agentSessionId: session.id,
-        },
-      );
+        const assessment = await saveHairAssessmentWithClient(
+          tx,
+          confirmedAnswers,
+          subject,
+          {
+            source: "CONVERSATIONAL_AI",
+            confirmedAt,
+            agentSessionId: session.id,
+          },
+        );
 
-      await tx.hairAssessmentSession.update({
-        where: { id: session.id },
-        data: {
-          status: "COMPLETED",
-          completedAt: confirmedAt,
-          draft: asJson(confirmedDraft),
-          schemaVersion: HAIR_ASSESSMENT_AGENT_SCHEMA_VERSION,
-          promptVersion: HAIR_ASSESSMENT_AGENT_PROMPT_VERSION,
-        },
-      });
+        await tx.hairAssessmentSession.update({
+          where: { id: session.id },
+          data: {
+            status: "COMPLETED",
+            completedAt: confirmedAt,
+            draft: asJson(confirmedDraft),
+            schemaVersion: HAIR_ASSESSMENT_AGENT_SCHEMA_VERSION,
+            promptVersion: HAIR_ASSESSMENT_AGENT_PROMPT_VERSION,
+          },
+        });
 
-      return assessment.id;
-    });
+        return assessment.id;
+      },
+      { maxWait: 10_000, timeout: 15_000 },
+    );
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

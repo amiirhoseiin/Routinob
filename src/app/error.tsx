@@ -30,7 +30,10 @@ export default function AppError({
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <button
             type="button"
-            onClick={reset}
+            onClick={() => {
+              reset();
+              window.location.reload();
+            }}
             className="min-h-11 rounded-full bg-[var(--brand-700)] px-6 text-sm font-black text-white"
           >
             تلاش دوباره

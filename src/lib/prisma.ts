@@ -15,8 +15,9 @@ function createPrismaClient() {
   const adapter = new PrismaPg({
     connectionString,
     max: process.env.NODE_ENV === "production" ? 3 : 10,
-    idleTimeoutMillis: 20_000,
-    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 25_000,
+    keepAlive: true,
   });
   return new PrismaClient({ adapter });
 }
