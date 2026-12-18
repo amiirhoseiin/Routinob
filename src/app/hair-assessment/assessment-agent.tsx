@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -170,6 +176,45 @@ type StoredSession = {
   accessToken: string;
 };
 
+const STORAGE_CHANGE_EVENT = "routinob-agent-storage-change";
+
+function subscribeStoredSession(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(STORAGE_CHANGE_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(STORAGE_CHANGE_EVENT, onStoreChange);
+  };
+}
+
+function getStoredSessionSnapshot(): string | null {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function parseStoredSession(raw: string | null): StoredSession | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredSession>;
+    if (
+      typeof parsed.sessionId === "string" &&
+      parsed.sessionId.trim() &&
+      typeof parsed.accessToken === "string"
+    ) {
+      return {
+        sessionId: parsed.sessionId,
+        accessToken: parsed.accessToken,
+      };
+    }
+  } catch {
+    // Ignore malformed JSON.
+  }
+  return null;
+}
+
 const initialCompletionState: AgentCompletionActionState = { message: "" };
 const RESTORE_TIMEOUT_MS = 10_000;
 const START_TIMEOUT_MS = 15_000;
@@ -216,74 +261,79 @@ export function AssessmentAgent({
   const [message, setMessage] = useState("");
   const [pendingUserMessage, setPendingUserMessage] = useState("");
   const [pending, setPending] = useState(false);
-  const [restoring, setRestoring] = useState(true);
+  const storedSessionRaw = useSyncExternalStore(
+    subscribeStoredSession,
+    getStoredSessionSnapshot,
+    () => null,
+  );
+  const resumableSession = parseStoredSession(storedSessionRaw);
   const [error, setError] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-
-        const stored = JSON.parse(raw) as StoredSession;
-        const result = await withTimeout(
-          resumeHairAssessmentAgentAction(stored),
-          RESTORE_TIMEOUT_MS,
-        );
-        if (cancelled) return;
-
-        if (result.ok && result.data.status !== "COMPLETED") {
-          setSession(result.data);
-          setAccessToken(stored.accessToken);
-        } else {
-          window.localStorage.removeItem(STORAGE_KEY);
-        }
-      } catch {
-        if (cancelled) return;
-        try {
-          window.localStorage.removeItem(STORAGE_KEY);
-        } catch {
-          // Storage can be disabled by browser privacy settings.
-        }
-        setError(
-          "گفت‌وگوی قبلی بازیابی نشد؛ می‌توانید یک ارزیابی تازه شروع کنید.",
-        );
-      } finally {
-        if (!cancelled) setRestoring(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [session?.messages.length, pendingUserMessage]);
 
+  function clearPersistedSession() {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.dispatchEvent(new Event(STORAGE_CHANGE_EVENT));
+    } catch {
+      // A private browsing policy can disable storage.
+    }
+  }
+
   function persistSession(
     nextSession: HairAssessmentAgentSessionView,
     token: string,
   ) {
+    const stored = {
+      sessionId: nextSession.sessionId,
+      accessToken: token,
+    } satisfies StoredSession;
     try {
-      window.localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          sessionId: nextSession.sessionId,
-          accessToken: token,
-        } satisfies StoredSession),
-      );
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+      window.dispatchEvent(new Event(STORAGE_CHANGE_EVENT));
     } catch {
       // A private browsing policy can disable storage; the live session still works.
     }
   }
 
-  async function startConversation() {
+  async function resumePreviousConversation() {
+    if (!resumableSession || pending) return;
     setPending(true);
     setError("");
+    try {
+      const result = await withTimeout(
+        resumeHairAssessmentAgentAction(resumableSession),
+        RESTORE_TIMEOUT_MS,
+      );
+      if (result.ok && result.data.status !== "COMPLETED") {
+        setSession(result.data);
+        setAccessToken(resumableSession.accessToken);
+      } else {
+        clearPersistedSession();
+        setError(
+          "گفت‌وگوی قبلی به پایان رسیده یا در دسترس نیست؛ یک گفت‌وگوی جدید شروع کنید.",
+        );
+      }
+    } catch {
+      clearPersistedSession();
+      setError(
+        "گفت‌وگوی قبلی بازیابی نشد؛ می‌توانید یک گفت‌وگوی جدید شروع کنید.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function startConversation() {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    setMessage("");
+    setPendingUserMessage("");
+    clearPersistedSession();
     try {
       const result = await withTimeout(
         startHairAssessmentAgentAction({
@@ -370,19 +420,6 @@ export function AssessmentAgent({
     });
   }
 
-  if (restoring) {
-    return (
-      <div className="grid min-h-[34rem] place-items-center p-8">
-        <div className="text-center">
-          <span className="mx-auto block size-7 animate-spin rounded-full border-2 border-[var(--brand-200)] border-t-[var(--brand-700)]" />
-          <p className="mt-3 text-xs font-bold text-[var(--muted)]">
-            در حال بازیابی گفت‌وگوی قبلی…
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   if (!session) {
     return (
       <AgentStart
@@ -395,7 +432,9 @@ export function AssessmentAgent({
         setRelationshipLabel={setRelationshipLabel}
         pending={pending}
         error={error}
+        hasResumableSession={Boolean(resumableSession)}
         onStart={startConversation}
+        onResume={resumePreviousConversation}
       />
     );
   }
@@ -417,9 +456,19 @@ export function AssessmentAgent({
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-white px-3 py-1.5 text-[0.58rem] font-black text-[var(--brand-700)] shadow-sm">
-            {session.progress.toLocaleString("fa-IR")}٪ کامل
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void startConversation()}
+              className="rounded-full border border-[var(--brand-200)] bg-white px-3 py-1.5 text-[0.58rem] font-black text-[var(--brand-800)] transition hover:border-[var(--brand-500)] hover:bg-[var(--brand-100)] disabled:opacity-50"
+            >
+              گفت‌وگوی جدید
+            </button>
+            <span className="rounded-full bg-white px-3 py-1.5 text-[0.58rem] font-black text-[var(--brand-700)] shadow-sm">
+              {session.progress.toLocaleString("fa-IR")}٪ کامل
+            </span>
+          </div>
         </div>
         <div
           role="progressbar"
@@ -580,7 +629,9 @@ function AgentStart({
   setRelationshipLabel,
   pending,
   error,
+  hasResumableSession,
   onStart,
+  onResume,
 }: {
   profiles: AssessmentCareProfile[];
   selectedProfileId: string;
@@ -591,7 +642,9 @@ function AgentStart({
   setRelationshipLabel: (value: string) => void;
   pending: boolean;
   error: string;
+  hasResumableSession: boolean;
   onStart: () => void;
+  onResume: () => void;
 }) {
   return (
     <div className="p-5 sm:p-8">
@@ -716,12 +769,24 @@ function AgentStart({
       )}
 
       <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Link
-          href="/hair-assessment?mode=form"
-          className="text-center text-[0.68rem] font-bold text-[var(--muted)] underline decoration-[var(--brand-200)] underline-offset-4"
-        >
-          ترجیح می‌دهم پرسشنامه دقیق را پر کنم
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-4 sm:justify-start">
+          <Link
+            href="/hair-assessment?mode=form"
+            className="text-center text-[0.68rem] font-bold text-[var(--muted)] underline decoration-[var(--brand-200)] underline-offset-4"
+          >
+            ترجیح می‌دهم پرسشنامه دقیق را پر کنم
+          </Link>
+          {hasResumableSession && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void onResume()}
+              className="text-[0.68rem] font-bold text-[var(--brand-700)] underline decoration-[var(--brand-200)] underline-offset-4 disabled:opacity-50"
+            >
+              ادامه گفت‌وگوی ناتمام قبلی
+            </button>
+          )}
+        </div>
         <button
           type="button"
           disabled={

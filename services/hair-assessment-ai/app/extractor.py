@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import hashlib
-from typing import Protocol
+from functools import lru_cache
+from typing import Any, Protocol
 
 import httpx
 from google import genai
@@ -20,6 +21,37 @@ from .prompt import SYSTEM_PROMPT
 from .settings import Settings
 
 GEMINI_ATTEMPT_TIMEOUT_MS = 12_000
+_GEMINI_UNSUPPORTED_SCHEMA_KEYS = frozenset(
+    {
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "minItems",
+        "maxItems",
+        "minLength",
+        "maxLength",
+        "title",
+    }
+)
+
+
+def _simplify_json_schema(node: Any) -> Any:
+    if isinstance(node, dict):
+        return {
+            key: _simplify_json_schema(value)
+            for key, value in node.items()
+            if key not in _GEMINI_UNSUPPORTED_SCHEMA_KEYS
+        }
+    if isinstance(node, list):
+        return [_simplify_json_schema(item) for item in node]
+    return node
+
+
+@lru_cache(maxsize=1)
+def _get_gemini_response_json_schema() -> dict[str, Any]:
+    raw_schema = GeminiExtractionEnvelope.model_json_schema(by_alias=True)
+    return _simplify_json_schema(raw_schema)
 
 
 class ProviderConfigurationError(RuntimeError):
@@ -200,6 +232,7 @@ class GeminiHairAssessmentExtractor:
                 temperature=0.2,
                 max_output_tokens=2_200,
                 response_mime_type="application/json",
+                response_json_schema=_get_gemini_response_json_schema(),
             ),
         )
 

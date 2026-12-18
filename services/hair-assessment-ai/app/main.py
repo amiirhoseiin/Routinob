@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import secrets
 from functools import lru_cache
 from typing import Annotated
@@ -16,6 +17,8 @@ from .extractor import (
 )
 from .models import ExtractionRequest, ExtractionResponse, HealthResponse
 from .settings import Settings, get_settings
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Routinob Hair Assessment AI",
@@ -88,11 +91,13 @@ def extract_hair_assessment(
             detail={"code": "AI_PROVIDER_QUOTA_EXCEEDED"},
         ) from error
     except ProviderUnavailableError as error:
+        logger.warning("AI provider unavailable: %s", error)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail={"code": "AI_PROVIDER_UNAVAILABLE"},
         ) from error
     except InvalidProviderResponseError as error:
+        logger.warning("Invalid AI provider response: %s", error)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail={"code": "INVALID_AI_RESPONSE"},

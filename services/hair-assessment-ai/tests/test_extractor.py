@@ -240,7 +240,11 @@ def test_gemini_extractor_uses_validated_structured_output() -> None:
     assert arguments["config"].system_instruction == SYSTEM_PROMPT
     assert arguments["config"].response_mime_type == "application/json"
     assert arguments["config"].response_schema is None
-    assert arguments["config"].response_json_schema is None
+    assert isinstance(arguments["config"].response_json_schema, dict)
+    assert set(arguments["config"].response_json_schema["properties"]) == {
+        "draft",
+        "assistantReply",
+    }
     assert [content.role for content in arguments["contents"]] == [
         "user",
         "user",
