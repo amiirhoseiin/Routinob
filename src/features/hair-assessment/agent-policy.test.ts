@@ -13,8 +13,10 @@ import {
 } from "./agent-schema";
 import {
   applyDirectAgentAnswer,
+  buildAgentAssistantMessage,
   getAgentProgress,
   getNextAgentQuestion,
+  tryBuildSmallTalkReply,
 } from "./agent-question-policy";
 
 type DirectAnswer = readonly [AgentFieldKey, string, string];
@@ -338,4 +340,46 @@ test("marks confirmation values as explicit and safely derives review flags", ()
     agentDraftToAnswers(confirmed)?.requiresIngredientReview,
     true,
   );
+});
+
+test("responds warmly to greetings and small talk without forcing beauty questions", () => {
+  const draft = createEmptyAgentDraft();
+
+  const greetingReply = tryBuildSmallTalkReply("سلام خوبی؟", draft, false);
+  assert.ok(greetingReply);
+  assert.match(greetingReply, /سلام/);
+  assert.doesNotMatch(greetingReply, /زخم یا خون‌ریزی/);
+
+  const thanksReply = tryBuildSmallTalkReply("مرسی ممنونم", draft, false);
+  assert.ok(thanksReply);
+  assert.match(thanksReply, /خواهش/);
+});
+
+test("never intercepts hair facts, budget numbers, or yes/no answers as small talk", () => {
+  const draft = createEmptyAgentDraft();
+
+  assert.equal(
+    tryBuildSmallTalkReply("سلام خوبی؟ موهام خیلی وز و خشکه", draft, false),
+    null,
+  );
+  assert.equal(
+    tryBuildSmallTalkReply("سلام، بودجم ۵۰۰ هزار تومنه", draft, false),
+    null,
+  );
+  assert.equal(tryBuildSmallTalkReply("بله", draft, true), null);
+  assert.equal(tryBuildSmallTalkReply("خیر", draft, true), null);
+});
+
+test("builds warm natural fallback messages instead of robotic field lists", () => {
+  const empty = createEmptyAgentDraft();
+  const updated = applyDirectAgentAnswer(
+    empty,
+    "scalpSymptoms",
+    "NONE",
+    "هیچ علامتی ندارم",
+  )!;
+  const message = buildAgentAssistantMessage(updated, empty, true);
+
+  assert.doesNotMatch(message, /علائم و ایمنی پوست سر را متوجه شدم/);
+  assert.ok(message.length > 10);
 });

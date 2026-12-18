@@ -278,9 +278,9 @@ const questions: Record<AgentFieldKey, AgentQuestion> = {
 export const overviewQuestion: AgentQuestion = {
   field: "OVERVIEW",
   prompt:
-    "با زبان خودت از مو و پوست سرت بگو: فرم طبیعی مو، زمان چرب‌شدن ریشه، وضعیت ساقه و نوک، مشکلات اصلی و فرعی، رنگ یا دکلره، میزان حرارت، علائم پوست سر، حساسیت یا شرایط ویژه و بودجه هر محصول.",
+    "خیلی راحت و به زبان خودت بگو الان موهات چطورن و چه چیزی بیشتر اذیتت می‌کنه؟ مثلاً خشکی، وز، چربی ریشه، ریزش، یا اینکه رنگ و حرارت چقدر استفاده می‌کنی.",
   hint:
-    "لازم نیست اصطلاح تخصصی بدانی. هرچه را نمی‌دانی، با سؤال‌های کوتاه و فقط در صورت نیاز بررسی می‌کنیم.",
+    "اصلاً لازم نیست رسمی یا تخصصی توضیح بدهی؛ اگر هم دوست داری قدم‌به‌قدم جلو برویم، دکمه راهنمایی پایین را بزن.",
   quickReplies: [],
 };
 
@@ -308,6 +308,175 @@ export function getAgentProgress(draft: HairAssessmentAgentDraft) {
   return Math.round((resolved / required.length) * 100);
 }
 
+const HAIR_AND_ASSESSMENT_KEYWORDS = [
+  "مو",
+  "موم",
+  "موها",
+  "پوست",
+  "سر",
+  "ریشه",
+  "ساقه",
+  "نوک",
+  "خشک",
+  "چرب",
+  "متعادل",
+  "معمولی",
+  "وز",
+  "فر",
+  "صاف",
+  "موج",
+  "شوره",
+  "پوسته",
+  "ریزش",
+  "آسیب",
+  "شکن",
+  "خرد",
+  "رنگ",
+  "دکلره",
+  "هایلایت",
+  "کراتین",
+  "اتو",
+  "سشوار",
+  "حرارت",
+  "خارش",
+  "سوزش",
+  "قرمزی",
+  "درد",
+  "زخم",
+  "خون",
+  "عفونت",
+  "ترشح",
+  "حساسیت",
+  "آلرژی",
+  "بیماری",
+  "باردار",
+  "شیرده",
+  "بچه",
+  "کودک",
+  "کاشت",
+  "اکستنشن",
+  "شنا",
+  "استخر",
+  "رایحه",
+  "بو",
+  "عطر",
+  "بودجه",
+  "تومن",
+  "تومان",
+  "هزار",
+  "میلیون",
+  "شامپو",
+  "نرم",
+  "ماسک",
+  "سرم",
+  "روغن",
+  "روتین",
+  "محصول",
+  "بله",
+  "آره",
+  "اره",
+  "نه",
+  "خیر",
+  "هیچ",
+  "ندارم",
+  "دارم",
+  "نمیدونم",
+  "نمی‌دانم",
+  "مطمئن",
+];
+
+function normalizeSmallTalkInput(text: string) {
+  return text
+    .trim()
+    .toLowerCase()
+    .replaceAll("ي", "ی")
+    .replaceAll("ك", "ک")
+    .replace(/[\u200c\s،,.!؟?؛:ـ~]+/g, " ")
+    .trim();
+}
+
+export function tryBuildSmallTalkReply(
+  userMessage: string,
+  draft: HairAssessmentAgentDraft,
+  hasAssessmentTurns: boolean,
+): string | null {
+  const trimmed = userMessage.trim();
+  if (!trimmed || trimmed.length > 80) return null;
+  if (/[0-9۰-۹٠-٩]/.test(trimmed)) return null;
+
+  const normalized = normalizeSmallTalkInput(trimmed);
+  if (!normalized) return null;
+
+  if (
+    HAIR_AND_ASSESSMENT_KEYWORDS.some((keyword) =>
+      normalized.includes(keyword),
+    )
+  ) {
+    return null;
+  }
+
+  const hasGreeting =
+    /^(سلام|درود|سلامتی|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|های|سلااام|سلام علیکم)(\s|$)/.test(
+      normalized,
+    );
+  const hasHowAreYou =
+    /(خوبی|خوبید|خوبین|چطوری|چطورید|چطورین|حالت چطوره|حالتون چطوره|احوالت|احوالتون|چه خبر|چخبر|سلامتی|اوضاع چطوره)/.test(
+      normalized,
+    );
+  const hasThanks =
+    /^(مرسی|ممنون|ممنونم|متشکرم|سپاس|سپاسگزارم|دستت درد نکنه|دستتون درد نکنه|لطف کردی|عالیه|عالی بود)(\s|$)/.test(
+      normalized,
+    );
+  const hasIdentityQuestion =
+    /(کی هستی|شما کی هستید|اسمت چیه|چیکار میکنی|چه کار میکنی|رباتی|هوش مصنوعی هستی|کمک میکنی)/.test(
+      normalized,
+    );
+  const hasBye =
+    /^(خداحافظ|خدانگهدار|بای|فعلا|ممنون فعلا)(\s|$)/.test(normalized);
+
+  if (
+    !hasGreeting &&
+    !hasHowAreYou &&
+    !hasThanks &&
+    !hasIdentityQuestion &&
+    !hasBye
+  ) {
+    return null;
+  }
+
+  const nextQuestion = getNextAgentQuestion(draft, hasAssessmentTurns);
+  const gentleBridge =
+    hasAssessmentTurns && nextQuestion && nextQuestion.field !== "OVERVIEW"
+      ? ` هر وقت آماده بودی، همین‌جا ادامه می‌دهیم: ${nextQuestion.prompt}`
+      : " هر وقت حوصله داشتی و آماده بودی، خیلی راحت و خودمونی بگو حال موهات چطوره یا چه چیزی برات مهم‌تره.";
+
+  if (hasBye) {
+    return "خداحافظ! مراقب خودت و موهات باش 🌸 هر زمان خواستی برگردی، گفت‌وگوت همین‌جا آماده است.";
+  }
+
+  if (hasIdentityQuestion) {
+    return `من دستیار هوشمند روتینوب هستم؛ کنارتم تا بدون اصطلاحات پیچیده و خیلی راحت وضعیت مو و پوست سرت را بشناسیم.${gentleBridge}`;
+  }
+
+  if (hasGreeting && hasHowAreYou) {
+    return `سلام! ممنونم، حالم عالیه 😊 امیدوارم خودت هم سرحال و خوب باشی.${gentleBridge}`;
+  }
+
+  if (hasGreeting) {
+    return `سلام! خیلی خوش اومدی 🌸 حالت چطوره؟${gentleBridge}`;
+  }
+
+  if (hasHowAreYou) {
+    return `ممنونم که پرسیدی، من خوبم 😊 تو چطوری؟${gentleBridge}`;
+  }
+
+  if (hasThanks) {
+    return `خواهش می‌کنم، خیلی خوشحالم که کمکت می‌کنم 🌷${gentleBridge}`;
+  }
+
+  return null;
+}
+
 export function buildAgentAssistantMessage(
   current: HairAssessmentAgentDraft,
   previous: HairAssessmentAgentDraft | null,
@@ -315,8 +484,8 @@ export function buildAgentAssistantMessage(
 ) {
   if (isAgentDraftReady(current)) {
     return current.medicalSafety.requiresProfessionalReview
-      ? "اطلاعات لازم کامل شد، اما یک نشانه نیازمند بررسی تخصصی ثبت شده است. جمع‌بندی را بررسی و تأیید کن تا به‌جای پیشنهاد محصول، راهنمای ایمنی مناسب نمایش داده شود."
-      : "اطلاعات لازم را ساختارمند کردم. جمع‌بندی زیر را بررسی کن؛ هر موردی درست نیست همان‌جا اصلاحش کن و بعد نتیجه را تأیید کن.";
+      ? "ممنون که این موارد را با من در میان گذاشتی. یک نشانه نیازمند بررسی تخصصی ثبت شده؛ جمع‌بندی زیر را ببین و تأیید کن تا راهنمای ایمنی مناسب برایت نمایش داده شود."
+      : "خیلی هم عالی! همه‌چیزهایی که لازم بود را کنار هم جمع کردم. جمع‌بندی زیر را یک نگاه بینداز؛ اگر موردی نیاز به تغییر دارد اصلاحش کن و بعد تأیید را بزن.";
   }
 
   const question = getNextAgentQuestion(current, hasUserTurns);
@@ -333,10 +502,17 @@ export function buildAgentAssistantMessage(
   ).map((field) => AGENT_FIELD_LABELS[field]);
 
   if (newlyResolved.length === 0) {
-    return `هنوز برای نتیجه‌گیری مطمئن، کمی اطلاعات بیشتر لازم دارم. ${question.prompt}`;
+    if (!hasUserTurns || getResolvedAgentFieldCount(current) === 0) {
+      return `حتماً، هرطور راحت‌تری بگو 😊 ${question.prompt}`;
+    }
+    return `ممنون که گفتی! برای اینکه دقیق‌تر کمکت کنم، ${question.prompt}`;
   }
 
-  return `${newlyResolved.join("، ")} را متوجه شدم. ${question.prompt}`;
+  if (newlyResolved.length === 1) {
+    return `عالی، ثبتش کردم 👌 ${question.prompt}`;
+  }
+
+  return `خیلی خوب بود، موارد ${newlyResolved.join(" و ")} را یادداشت کردم. ${question.prompt}`;
 }
 
 export function applyDirectAgentAnswer(

@@ -24,16 +24,19 @@ import {
   type HairAssessmentAgentDraft,
 } from "./agent-schema";
 import {
+  AGENT_FIELD_LABELS,
   applyDirectAgentAnswer,
   buildAgentAssistantMessage,
   getAgentProgress,
   getNextAgentQuestion,
+  tryBuildSmallTalkReply,
   type AgentQuestion,
 } from "./agent-question-policy";
 import {
   createAgentInputHash,
   extractHairAssessmentFromConversation,
   getHairAssessmentAgentBackend,
+  warmHairAssessmentAiService,
   type AgentTranscriptTurn,
 } from "./agent-ai-client";
 import {
@@ -93,6 +96,10 @@ export class HairAssessmentAgentStateError extends Error {
 
 function asJson(value: unknown): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
+}
+
+function asStoredJson(value: unknown): Prisma.JsonValue {
+  return value as Prisma.JsonValue;
 }
 
 function createConfirmedTrait<T>(value: T, evidence: string) {
@@ -267,14 +274,12 @@ function draftFromHairProfile(
 
 function initialAssistantMessage(
   draft: HairAssessmentAgentDraft,
-  hasTurns: boolean,
 ) {
   if (isAgentDraftReady(draft)) {
-    return "اطلاعات ارزیابی قبلی را پیدا کردم. جمع‌بندی را بررسی کن و اگر چیزی تغییر کرده، همان‌جا اصلاحش کن.";
+    return "سلام! خوش برگشتی 🌸 اطلاعات ارزیابی قبلی را پیدا کردم. جمع‌بندی را بررسی کن و اگر چیزی تغییر کرده، همان‌جا اصلاحش کن.";
   }
 
-  const question = getNextAgentQuestion(draft, hasTurns);
-  return `سلام، من دستیار ارزیابی موی روتینوب هستم. اصطلاح تخصصی لازم نیست؛ از توضیح‌های روزمره‌ات ویژگی‌ها را استخراج می‌کنم و قبل از استفاده، نتیجه را به تأیید خودت می‌رسانم. ${question?.prompt ?? ""}`.trim();
+  return "سلام! خوشحالم که اینجایی 🌸 من دستیار روتینوب هستم. اول از همه حالت چطوره؟ هر وقت راحت بودی، خیلی خودمونی و به زبان خودت بگو موهات الان چطورن یا چه چیزی بیشتر دغدغه‌ته (یا اگر دوست داری، دکمه راهنمایی قدم‌به‌قدم را بزن).";
 }
 
 function buildSessionView(
@@ -285,7 +290,9 @@ function buildSessionView(
     (turn) =>
       turn.status === "COMPLETED" && Boolean(turn.assistantMessage),
   );
-  const hasTurns = completedTurns.length > 0;
+  const hasAssessmentTurns = completedTurns.some(
+    (turn) => turn.model !== "small-talk",
+  );
   const messages: HairAssessmentAgentMessageView[] = [
     {
       id: `${session.id}-intro`,
@@ -323,7 +330,7 @@ function buildSessionView(
     progress: getAgentProgress(draft),
     question:
       status === "IN_PROGRESS"
-        ? getNextAgentQuestion(draft, hasTurns)
+        ? getNextAgentQuestion(draft, hasAssessmentTurns)
         : null,
     safetyNotice: draft.medicalSafety.requiresProfessionalReview
       ? `توضیحت شامل موردی است که ارزیابی آنلاین برای آن کافی نیست${
@@ -413,7 +420,7 @@ export async function startHairAssessmentAgent(input: {
     data: {
       status: isAgentDraftReady(draft) ? "READY" : "IN_PROGRESS",
       accessTokenHash: hashAgentAccessToken(accessToken),
-      openingMessage: initialAssistantMessage(draft, false),
+      openingMessage: initialAssistantMessage(draft),
       draft: asJson(draft),
       promptVersion: HAIR_ASSESSMENT_AGENT_PROMPT_VERSION,
       schemaVersion: HAIR_ASSESSMENT_AGENT_SCHEMA_VERSION,
@@ -429,6 +436,8 @@ export async function startHairAssessmentAgent(input: {
       },
     },
   });
+
+  void warmHairAssessmentAiService();
 
   return {
     accessToken,
@@ -508,18 +517,31 @@ export async function sendHairAssessmentAgentMessage(input: {
     userMessage: turn.userMessage,
     assistantMessage: turn.assistantMessage!,
   }));
-  const hasPreviousTurns = completedTurns.length > 0;
+  const hasAssessmentTurns = completedTurns.some(
+    (turn) => turn.model !== "small-talk",
+  );
   const currentQuestion = getNextAgentQuestion(
     currentDraft,
-    hasPreviousTurns,
+    hasAssessmentTurns,
   );
   const canUseDirectAnswer =
     input.directAnswer &&
     currentQuestion?.field !== "OVERVIEW" &&
     currentQuestion?.field === input.directAnswer.field;
-  const model = canUseDirectAnswer || input.intent === "GUIDED_START"
-    ? "deterministic"
-    : getHairAssessmentAgentBackend();
+  const smallTalkReply =
+    !canUseDirectAnswer && input.intent !== "GUIDED_START"
+      ? tryBuildSmallTalkReply(
+          input.userMessage,
+          currentDraft,
+          hasAssessmentTurns,
+        )
+      : null;
+  const model =
+    canUseDirectAnswer || input.intent === "GUIDED_START"
+      ? "deterministic"
+      : smallTalkReply
+        ? "small-talk"
+        : getHairAssessmentAgentBackend();
   const inputHash = createAgentInputHash({
     draft: currentDraft,
     transcript,
@@ -527,8 +549,9 @@ export async function sendHairAssessmentAgentMessage(input: {
     model,
   });
 
+  let createdTurn: AgentSessionRecord["turns"][number];
   try {
-    await prisma.hairAssessmentTurn.create({
+    createdTurn = await prisma.hairAssessmentTurn.create({
       data: {
         sessionId: session.id,
         idempotencyKey: input.idempotencyKey,
@@ -551,6 +574,7 @@ export async function sendHairAssessmentAgentMessage(input: {
   let updatedDraft = currentDraft;
   let responseModel = model;
   let providerResponseId: string | null = null;
+  let aiAssistantReply: string | null = null;
 
   try {
     if (canUseDirectAnswer && input.directAnswer) {
@@ -566,24 +590,60 @@ export async function sendHairAssessmentAgentMessage(input: {
         );
       }
       updatedDraft = directlyUpdated;
+    } else if (smallTalkReply) {
+      aiAssistantReply = smallTalkReply;
     } else if (input.intent !== "GUIDED_START") {
+      const nextHintQuestion = getNextAgentQuestion(currentDraft, true);
+      const nextQuestionHint =
+        nextHintQuestion && nextHintQuestion.field !== "OVERVIEW"
+          ? `${AGENT_FIELD_LABELS[nextHintQuestion.field]}: ${nextHintQuestion.prompt}`
+          : undefined;
       const extracted = await extractHairAssessmentFromConversation({
         draft: currentDraft,
         transcript,
         userMessage: input.userMessage,
         safetyIdentifierSeed: session.userId ?? session.id,
+        nextQuestionHint,
       });
       updatedDraft = mergeAgentDrafts(currentDraft, extracted.draft);
       responseModel = extracted.model;
       providerResponseId = extracted.responseId;
+      aiAssistantReply = extracted.assistantReply;
     }
 
     const ready = isAgentDraftReady(updatedDraft);
-    const assistantMessage = buildAgentAssistantMessage(
+    const nextHasAssessmentTurns =
+      hasAssessmentTurns || responseModel !== "small-talk";
+    const fallbackMessage = buildAgentAssistantMessage(
       updatedDraft,
       currentDraft,
-      true,
+      nextHasAssessmentTurns,
     );
+
+    let assistantMessage = fallbackMessage;
+    if (smallTalkReply) {
+      assistantMessage = smallTalkReply;
+    } else if (ready) {
+      assistantMessage = aiAssistantReply
+        ? `${aiAssistantReply} ${fallbackMessage}`
+        : fallbackMessage;
+    } else if (
+      aiAssistantReply &&
+      !updatedDraft.medicalSafety.requiresProfessionalReview
+    ) {
+      assistantMessage = aiAssistantReply;
+    } else if (
+      aiAssistantReply &&
+      updatedDraft.medicalSafety.requiresProfessionalReview
+    ) {
+      assistantMessage = `${aiAssistantReply} (برای اطمینان و ایمنی بیشتر، این مورد نیاز به بررسی تخصصی دارد و جمع‌بندی ایمنی برایت آماده می‌شود.)`;
+    }
+
+    const nextStatus = ready ? "READY" : "IN_PROGRESS";
+    const nextSessionModel =
+      responseModel === "deterministic" || responseModel === "small-talk"
+        ? session.model
+        : responseModel;
 
     await prisma.$transaction([
       prisma.hairAssessmentTurn.update({
@@ -599,18 +659,36 @@ export async function sendHairAssessmentAgentMessage(input: {
       prisma.hairAssessmentSession.update({
         where: { id: session.id },
         data: {
-          status: ready ? "READY" : "IN_PROGRESS",
+          status: nextStatus,
           draft: asJson(updatedDraft),
-          model:
-            responseModel === "deterministic"
-              ? session.model
-              : responseModel,
+          model: nextSessionModel,
           lastInputHash: inputHash,
           schemaVersion: HAIR_ASSESSMENT_AGENT_SCHEMA_VERSION,
           promptVersion: HAIR_ASSESSMENT_AGENT_PROMPT_VERSION,
         },
       }),
     ]);
+
+    return buildSessionView({
+      ...session,
+      status: nextStatus,
+      draft: asStoredJson(updatedDraft),
+      model: nextSessionModel,
+      lastInputHash: inputHash,
+      schemaVersion: HAIR_ASSESSMENT_AGENT_SCHEMA_VERSION,
+      promptVersion: HAIR_ASSESSMENT_AGENT_PROMPT_VERSION,
+      turns: [
+        ...session.turns,
+        {
+          ...createdTurn,
+          status: "COMPLETED",
+          assistantMessage,
+          extraction: asStoredJson(updatedDraft),
+          model: responseModel,
+          providerResponseId,
+        },
+      ],
+    });
   } catch (error) {
     await prisma.hairAssessmentTurn.update({
       where: { idempotencyKey: input.idempotencyKey },
@@ -622,9 +700,6 @@ export async function sendHairAssessmentAgentMessage(input: {
     });
     throw error;
   }
-
-  const refreshed = await loadAgentSession(session.id);
-  return buildSessionView(refreshed!);
 }
 
 export async function completeHairAssessmentAgent(input: {

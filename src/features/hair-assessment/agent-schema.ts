@@ -16,7 +16,7 @@ import {
 export const HAIR_ASSESSMENT_AGENT_SCHEMA_VERSION = "hair-assessment.v2";
 export const HAIR_ASSESSMENT_AGENT_PROMPT_VERSION =
   "hair-assessment-agent.v2";
-export const DEFAULT_HAIR_ASSESSMENT_MODEL = "gemini-3.5-flash";
+export const DEFAULT_HAIR_ASSESSMENT_MODEL = "gemini-3.5-flash-lite";
 export const MIN_TRAIT_CONFIDENCE = 0.72;
 
 export const AGENT_FIELD_KEYS = [

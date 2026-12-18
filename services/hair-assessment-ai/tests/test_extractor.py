@@ -1,8 +1,10 @@
+import json
 from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
+from google.genai import errors as genai_errors
 from openai import RateLimitError
 
 from app.extractor import (
@@ -288,3 +290,89 @@ def test_extractor_factory_selects_the_configured_provider() -> None:
 
     assert isinstance(gemini, GeminiHairAssessmentExtractor)
     assert isinstance(openai, OpenAIHairAssessmentExtractor)
+
+
+def test_gemini_extractor_parses_conversational_envelope_and_hint() -> None:
+    request = extraction_request()
+    request["nextQuestionHint"] = "وضعیت رنگ مو"
+    payload = ExtractionRequest.model_validate(request)
+    fake_client = FakeGeminiClient(payload.draft)
+    expected_reply = (
+        "سلام! خیلی ممنون که گفتی، راستی موهات رو رنگ یا دکلره هم کردی؟"
+    )
+    fake_client.models.text = json.dumps(
+        {
+            "draft": payload.draft.model_dump(mode="json", by_alias=True),
+            "assistantReply": expected_reply,
+        }
+    )
+    extractor = GeminiHairAssessmentExtractor(
+        Settings(
+            ai_service_token="internal-token",
+            ai_provider="gemini",
+            gemini_api_key="provider-key",
+            gemini_model="gemini-3.5-flash-lite",
+        ),
+        client=fake_client,  # type: ignore[arg-type]
+    )
+
+    result = extractor.extract(payload)
+
+    assert result.assistant_reply == expected_reply
+    assert "Next missing topic hint: وضعیت رنگ مو" in (
+        fake_client.models.arguments["contents"][0].parts[0].text
+    )
+
+
+class FallbackGeminiModels:
+    def __init__(self, output: HairAssessmentDraft) -> None:
+        self.calls: list[str] = []
+        self.text = output.model_dump_json(by_alias=True)
+
+    def generate_content(self, **arguments: Any) -> Any:
+        self.calls.append(arguments["model"])
+        if len(self.calls) == 1:
+            raise genai_errors.APIError(
+                504,
+                {
+                    "error": {
+                        "code": 504,
+                        "message": "Deadline expired",
+                        "status": "DEADLINE_EXCEEDED",
+                    }
+                },
+            )
+        return SimpleNamespace(
+            text=self.text,
+            model_version="gemini-3.1-flash-lite",
+            response_id="gemini_fallback",
+        )
+
+
+class FallbackGeminiClient:
+    def __init__(self, output: HairAssessmentDraft) -> None:
+        self.models = FallbackGeminiModels(output)
+
+
+def test_gemini_extractor_falls_back_on_deadline_exceeded() -> None:
+    payload = ExtractionRequest.model_validate(extraction_request())
+    fake_client = FallbackGeminiClient(payload.draft)
+    extractor = GeminiHairAssessmentExtractor(
+        Settings(
+            ai_service_token="internal-token",
+            ai_provider="gemini",
+            gemini_api_key="provider-key",
+            gemini_model="gemini-3.5-flash",
+            gemini_fallback_model="gemini-3.1-flash-lite",
+        ),
+        client=fake_client,  # type: ignore[arg-type]
+    )
+
+    result = extractor.extract(payload)
+
+    assert fake_client.models.calls == [
+        "gemini-3.5-flash",
+        "gemini-3.1-flash-lite",
+    ]
+    assert result.model == "gemini-3.1-flash-lite"
+    assert result.response_id == "gemini_fallback"

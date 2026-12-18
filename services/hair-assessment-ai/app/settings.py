@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 DEFAULT_OPENAI_MODEL = "gpt-5.6-terra"
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_AI_PROVIDER = "gemini"
 
 
@@ -19,6 +20,7 @@ class Settings:
     ai_provider: str = DEFAULT_AI_PROVIDER
     gemini_api_key: str = ""
     gemini_model: str = DEFAULT_GEMINI_MODEL
+    gemini_fallback_model: str = DEFAULT_GEMINI_FALLBACK_MODEL
 
     @property
     def provider_configured(self) -> bool:
@@ -40,6 +42,10 @@ class Settings:
             gemini_model=(
                 os.getenv("GEMINI_HAIR_ASSESSMENT_MODEL", "").strip()
                 or DEFAULT_GEMINI_MODEL
+            ),
+            gemini_fallback_model=(
+                os.getenv("GEMINI_HAIR_ASSESSMENT_FALLBACK_MODEL", "").strip()
+                or DEFAULT_GEMINI_FALLBACK_MODEL
             ),
             openai_api_key=os.getenv("OPENAI_API_KEY", "").strip(),
             openai_model=(

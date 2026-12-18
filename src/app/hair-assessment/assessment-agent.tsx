@@ -413,7 +413,7 @@ export function AssessmentAgent({
                 دستیار شناخت مو
               </h2>
               <p className="mt-0.5 text-[0.6rem] text-[var(--muted)]">
-                استخراج ساختاریافته، با تأیید نهایی شما
+                گفت‌وگوی صمیمی و شناخت نیازهای مو، با تأیید نهایی شما
               </p>
             </div>
           </div>
@@ -469,7 +469,7 @@ export function AssessmentAgent({
                 <i className="size-1.5 animate-bounce rounded-full bg-[var(--brand-500)] [animation-delay:-0.1s]" />
                 <i className="size-1.5 animate-bounce rounded-full bg-[var(--brand-600)]" />
               </span>
-              در حال تحلیل پاسخ…
+              در حال نوشتن پاسخ…
             </div>
           </>
         )}
@@ -547,7 +547,7 @@ export function AssessmentAgent({
               }}
               rows={2}
               maxLength={2000}
-              placeholder="پاسخت را با زبان خودت بنویس…"
+              placeholder="پیامت را راحت بنویس… (مثلاً سلام یا توضیح درباره موهات)"
               className="min-h-14 flex-1 resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-3 text-sm leading-6 outline-none transition focus:border-[var(--brand-700)] focus:bg-white focus:ring-4 focus:ring-[var(--brand-100)]"
             />
             <button

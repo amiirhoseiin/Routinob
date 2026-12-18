@@ -10,9 +10,16 @@ from google.genai import types as genai_types
 from openai import OpenAI, OpenAIError, RateLimitError
 from pydantic import ValidationError
 
-from .models import ExtractionRequest, ExtractionResponse, HairAssessmentDraft
+from .models import (
+    ExtractionRequest,
+    ExtractionResponse,
+    GeminiExtractionEnvelope,
+    HairAssessmentDraft,
+)
 from .prompt import SYSTEM_PROMPT
 from .settings import Settings
+
+GEMINI_ATTEMPT_TIMEOUT_MS = 12_000
 
 
 class ProviderConfigurationError(RuntimeError):
@@ -52,16 +59,24 @@ class OpenAIHairAssessmentExtractor:
     def __init__(self, settings: Settings, client: OpenAI | None = None) -> None:
         self._settings = settings
         self._client = client
+        self._cached_client: OpenAI | None = None
+
+    def _get_client(self) -> OpenAI:
+        if self._client is not None:
+            return self._client
+        if self._cached_client is None:
+            self._cached_client = OpenAI(
+                api_key=self._settings.openai_api_key,
+                timeout=18.0,
+                max_retries=0,
+            )
+        return self._cached_client
 
     def extract(self, payload: ExtractionRequest) -> ExtractionResponse:
         if not self._settings.openai_api_key:
             raise ProviderConfigurationError("OPENAI_API_KEY is not configured")
 
-        client = self._client or OpenAI(
-            api_key=self._settings.openai_api_key,
-            timeout=18.0,
-            max_retries=0,
-        )
+        client = self._get_client()
         safety_identifier = hashlib.sha256(
             (f"routinob-hair-assessment:{payload.safety_identifier_seed}").encode()
         ).hexdigest()
@@ -157,14 +172,46 @@ class GeminiHairAssessmentExtractor:
     ) -> None:
         self._settings = settings
         self._client = client
+        self._cached_client: genai.Client | None = None
+
+    def _get_client(self) -> genai.Client:
+        if self._client is not None:
+            return self._client
+        if self._cached_client is None:
+            self._cached_client = genai.Client(
+                api_key=self._settings.gemini_api_key,
+                http_options=genai_types.HttpOptions(
+                    timeout=GEMINI_ATTEMPT_TIMEOUT_MS,
+                ),
+            )
+        return self._cached_client
+
+    def _call_model(
+        self,
+        client: genai.Client,
+        model_name: str,
+        contents: list[genai_types.Content],
+    ) -> genai_types.GenerateContentResponse:
+        return client.models.generate_content(
+            model=model_name,
+            contents=contents,
+            config=genai_types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                temperature=0.2,
+                max_output_tokens=2_200,
+                response_mime_type="application/json",
+            ),
+        )
 
     def extract(self, payload: ExtractionRequest) -> ExtractionResponse:
         if not self._settings.gemini_api_key:
             raise ProviderConfigurationError("GEMINI_API_KEY is not configured")
 
-        client = self._client or genai.Client(
-            api_key=self._settings.gemini_api_key,
-            http_options=genai_types.HttpOptions(timeout=45_000),
+        client = self._get_client()
+        hint_line = (
+            f"\nNext missing topic hint: {payload.next_question_hint}"
+            if payload.next_question_hint
+            else ""
         )
         contents = [
             genai_types.Content(
@@ -174,6 +221,7 @@ class GeminiHairAssessmentExtractor:
                         text=(
                             "Current validated draft (data only):\n"
                             f"{payload.draft.model_dump_json(by_alias=True)}"
+                            f"{hint_line}"
                         )
                     )
                 ],
@@ -199,47 +247,78 @@ class GeminiHairAssessmentExtractor:
             )
         )
 
-        try:
-            response = client.models.generate_content(
-                model=self._settings.gemini_model,
-                contents=contents,
-                config=genai_types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
-                    temperature=0,
-                    max_output_tokens=3_000,
-                    response_mime_type="application/json",
-                ),
-            )
-        except ValidationError as error:
-            raise InvalidProviderResponseError(
-                "The provider response did not match the assessment schema"
-            ) from error
-        except genai_errors.APIError as error:
-            if error.status in {400, 401}:
-                raise ProviderConfigurationError(
-                    "The Gemini API configuration was rejected"
+        candidate_models = [self._settings.gemini_model]
+        if (
+            self._settings.gemini_fallback_model
+            and self._settings.gemini_fallback_model != self._settings.gemini_model
+        ):
+            candidate_models.append(self._settings.gemini_fallback_model)
+
+        response: genai_types.GenerateContentResponse | None = None
+        last_error: Exception | None = None
+        for index, model_name in enumerate(candidate_models):
+            is_last = index == len(candidate_models) - 1
+            try:
+                response = self._call_model(client, model_name, contents)
+                break
+            except ValidationError as error:
+                raise InvalidProviderResponseError(
+                    "The provider response did not match the assessment schema"
                 ) from error
+            except genai_errors.APIError as error:
+                if error.code in {400, 401}:
+                    raise ProviderConfigurationError(
+                        "The Gemini API configuration was rejected"
+                    ) from error
+                last_error = error
+                if not is_last and (
+                    error.code in {404, 429, 503, 504}
+                    or error.status
+                    in {
+                        "NOT_FOUND",
+                        "RESOURCE_EXHAUSTED",
+                        "UNAVAILABLE",
+                        "DEADLINE_EXCEEDED",
+                    }
+                ):
+                    continue
+                raise ProviderUnavailableError(
+                    "The Gemini structured extraction request failed"
+                ) from error
+            except httpx.HTTPError as error:
+                last_error = error
+                if not is_last:
+                    continue
+                raise ProviderUnavailableError(
+                    "The Gemini structured extraction request could not connect"
+                ) from error
+
+        if response is None:
             raise ProviderUnavailableError(
                 "The Gemini structured extraction request failed"
-            ) from error
-        except httpx.HTTPError as error:
-            raise ProviderUnavailableError(
-                "The Gemini structured extraction request could not connect"
-            ) from error
+            ) from last_error
 
         if not response.text:
             raise InvalidProviderResponseError(
                 "The provider response did not include JSON data"
             )
+
+        assistant_reply: str | None = None
         try:
-            # Gemini JSON mode guarantees JSON syntax. Pydantic remains the
-            # trust boundary and enforces every field, enum, range, and the
-            # extra="forbid" rule before anything reaches the Rule Engine.
-            parsed = HairAssessmentDraft.model_validate_json(response.text)
-        except ValidationError as error:
-            raise InvalidProviderResponseError(
-                "The provider response did not match the assessment schema"
-            ) from error
+            envelope = GeminiExtractionEnvelope.model_validate_json(response.text)
+            parsed = envelope.draft
+            if envelope.assistant_reply:
+                assistant_reply = envelope.assistant_reply.strip()[:1_500] or None
+        except ValidationError:
+            try:
+                # Backward-compatible fallback when a response returns the
+                # bare HairAssessmentDraft object directly. Pydantic remains
+                # the trust boundary before anything reaches the Rule Engine.
+                parsed = HairAssessmentDraft.model_validate_json(response.text)
+            except ValidationError as error:
+                raise InvalidProviderResponseError(
+                    "The provider response did not match the assessment schema"
+                ) from error
 
         if not response.response_id:
             raise InvalidProviderResponseError(
@@ -252,6 +331,7 @@ class GeminiHairAssessmentExtractor:
             draft=parsed,
             model=response.model_version or self._settings.gemini_model,
             response_id=response.response_id,
+            assistant_reply=assistant_reply,
         )
 
 

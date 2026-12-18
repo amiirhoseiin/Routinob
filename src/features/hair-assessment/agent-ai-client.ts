@@ -11,7 +11,8 @@ import {
 } from "./agent-schema";
 
 const DEFAULT_AI_SERVICE_URL = "http://127.0.0.1:8011";
-const AI_SERVICE_TIMEOUT_MS = 50_000;
+const AI_SERVICE_TIMEOUT_MS = 26_000;
+const AI_SERVICE_WARMUP_TIMEOUT_MS = 3_000;
 const AI_SERVICE_BACKEND = "python-ai-service";
 
 const aiServiceResponseSchema = z
@@ -21,6 +22,7 @@ const aiServiceResponseSchema = z
     draft: hairAssessmentAgentExtractionSchema,
     model: z.string().trim().min(1).max(200),
     responseId: z.string().trim().min(1).max(200),
+    assistantReply: z.string().trim().max(1_500).nullable().optional(),
   })
   .strict();
 
@@ -106,8 +108,38 @@ function getAiServiceConfiguration() {
 
   return {
     token,
+    baseUrl: url.toString().replace(/\/$/, ""),
     endpoint: `${url.toString().replace(/\/$/, "")}/v1/hair-assessment/extract`,
   };
+}
+
+export async function warmHairAssessmentAiService() {
+  if (!process.env.HAIR_AI_SERVICE_TOKEN?.trim()) return;
+
+  let baseUrl: string;
+  try {
+    baseUrl = getAiServiceConfiguration().baseUrl;
+  } catch {
+    return;
+  }
+
+  const abortController = new AbortController();
+  const timeout = setTimeout(
+    () => abortController.abort(),
+    AI_SERVICE_WARMUP_TIMEOUT_MS,
+  );
+
+  try {
+    await fetch(`${baseUrl}/health`, {
+      method: "GET",
+      cache: "no-store",
+      signal: abortController.signal,
+    });
+  } catch {
+    // Best-effort warmup; ignore failures silently.
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function getServiceErrorCode(payload: unknown) {
@@ -125,6 +157,7 @@ export async function extractHairAssessmentFromConversation(input: {
   transcript: AgentTranscriptTurn[];
   userMessage: string;
   safetyIdentifierSeed: string;
+  nextQuestionHint?: string;
 }) {
   const configuration = getAiServiceConfiguration();
   const abortController = new AbortController();
@@ -150,6 +183,7 @@ export async function extractHairAssessmentFromConversation(input: {
         transcript: input.transcript.slice(-12),
         userMessage: input.userMessage,
         safetyIdentifierSeed: input.safetyIdentifierSeed,
+        nextQuestionHint: input.nextQuestionHint ?? null,
       }),
     });
   } catch (error) {
@@ -214,5 +248,6 @@ export async function extractHairAssessmentFromConversation(input: {
     draft: normalizeAgentDraft(parsed.data.draft),
     model: parsed.data.model,
     responseId: parsed.data.responseId,
+    assistantReply: parsed.data.assistantReply?.trim() || null,
   };
 }

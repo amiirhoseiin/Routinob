@@ -419,6 +419,12 @@ class ExtractionRequest(StrictModel):
     transcript: Annotated[list[TranscriptTurn], Field(max_length=12)]
     user_message: Annotated[str, Field(min_length=1, max_length=2_000)]
     safety_identifier_seed: Annotated[str, Field(min_length=1, max_length=200)]
+    next_question_hint: Annotated[str | None, Field(max_length=500)] = None
+
+
+class GeminiExtractionEnvelope(StrictModel):
+    draft: HairAssessmentDraft
+    assistant_reply: Annotated[str | None, Field(max_length=1_500)] = None
 
 
 class ExtractionResponse(StrictModel):
@@ -427,6 +433,7 @@ class ExtractionResponse(StrictModel):
     draft: HairAssessmentDraft
     model: Annotated[str, Field(min_length=1, max_length=200)]
     response_id: Annotated[str, Field(min_length=1, max_length=200)]
+    assistant_reply: Annotated[str | None, Field(max_length=1_500)] = None
 
 
 class HealthResponse(StrictModel):
